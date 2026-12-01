@@ -6,6 +6,10 @@ dist/
 .astro/
 .wrangler/
 
+# test output
+test-results/
+playwright-report/
+
 # local secrets (never commit)
 .dev.vars
 .dev.vars.*

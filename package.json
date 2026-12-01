@@ -12,7 +12,9 @@
     "astro": "astro",
     "generate-types": "wrangler types",
     "check": "astro check && tsc --noEmit",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@astrojs/cloudflare": "14.4.9",
@@ -23,11 +25,14 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "@cloudflare/vitest-plugin": "1.8.3",
+    "@playwright/test": "1.65.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "prettier": "3.10.1",
     "prettier-plugin-astro": "1.1.2",
     "typescript": "6.0.3",
+    "vitest": "5.1.0",
     "wrangler": "4.169.1"
   }
 }
