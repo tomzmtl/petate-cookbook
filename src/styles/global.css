@@ -1,0 +1,17 @@
+:root {
+  --color-text: #1f1b16;
+  --color-bg: #fffdf8;
+  --space: 1rem;
+  font-family:
+    system-ui,
+    -apple-system,
+    sans-serif;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+body {
+  margin: 0;
+  padding: var(--space);
+}
