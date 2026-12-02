@@ -3,8 +3,9 @@
 //   npm run auth:set-password -- --remote   pipes it to `wrangler secret put`
 // Add --generate to have six random words chosen for you (recommended): the
 // passphrase is the site's only real defence, and people are bad at random.
-// Otherwise the passphrase is typed twice with hidden input. The hash is
-// never printed and never written anywhere else.
+// Otherwise the passphrase is typed twice with hidden input. Spaces typed
+// around an entry are dropped. The hash is never printed and never written
+// anywhere else.
 
 import { execFileSync, spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
@@ -92,7 +93,7 @@ async function generateAndConfirm() {
       "Save it in your password manager or write it down, then clear this terminal.\n",
   );
   const [typed] = await askHidden(["Type it to confirm you have it: "]);
-  if (typed.trim() !== passphrase) {
+  if (typed !== passphrase) {
     fail("That doesn't match the passphrase above. Nothing was written.");
   }
   return passphrase;
@@ -122,7 +123,9 @@ async function askHidden(prompts) {
     muted = false;
     process.stdout.write("\n");
     if (done) fail("No input. Nothing was written.");
-    answers.push(value);
+    // A stray space typed here would end up in the hash, and the owner would
+    // never type it again on the iPad.
+    answers.push(value.trim());
   }
   rl.close();
   return answers;
