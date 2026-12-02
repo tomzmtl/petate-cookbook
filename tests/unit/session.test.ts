@@ -9,6 +9,9 @@ import {
 const SECRET = "test-session-secret-not-a-real-one";
 const NOW = Date.UTC(2026, 11, 1, 12, 0, 0);
 const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+// The cookie functions take the request URL and decide `Secure` themselves.
+const PROD = new URL("https://recettes.example/connexion");
+const LOCAL = new URL("http://localhost:4321/connexion");
 
 /** The `Cookie` request header a browser sends back for a `Set-Cookie`. */
 function cookieHeaderFrom(setCookie: string): string {
@@ -17,7 +20,7 @@ function cookieHeaderFrom(setCookie: string): string {
 
 describe("createSessionCookie", () => {
   it("sets a private, year-long cookie", async () => {
-    const setCookie = await createSessionCookie(SECRET, NOW);
+    const setCookie = await createSessionCookie(SECRET, PROD, NOW);
 
     expect(setCookie).toMatch(/^session=owner\.\d+\.[A-Za-z0-9_-]+; /);
     expect(setCookie).toContain("; Path=/");
@@ -27,16 +30,24 @@ describe("createSessionCookie", () => {
     expect(setCookie).toContain("; Max-Age=31536000");
   });
 
-  it("can omit Secure, for http://localhost only", async () => {
-    const setCookie = await createSessionCookie(SECRET, NOW, { secure: false });
+  it("omits Secure on http://localhost only", async () => {
+    const setCookie = await createSessionCookie(SECRET, LOCAL, NOW);
 
     expect(setCookie).not.toContain("Secure");
     expect(setCookie).toContain("; HttpOnly");
     expect(setCookie).toContain("; SameSite=Lax");
   });
 
+  it("keeps Secure for a host that only looks local", async () => {
+    const lookalike = new URL("https://localhost.evil.example/connexion");
+
+    expect(await createSessionCookie(SECRET, lookalike, NOW)).toContain(
+      "; Secure",
+    );
+  });
+
   it("refuses an empty secret, naming the missing variable", async () => {
-    await expect(createSessionCookie("", NOW)).rejects.toThrow(
+    await expect(createSessionCookie("", PROD, NOW)).rejects.toThrow(
       "SESSION_SECRET is empty",
     );
   });
@@ -44,13 +55,17 @@ describe("createSessionCookie", () => {
 
 describe("verifySession", () => {
   it("accepts a fresh cookie", async () => {
-    const cookie = cookieHeaderFrom(await createSessionCookie(SECRET, NOW));
+    const cookie = cookieHeaderFrom(
+      await createSessionCookie(SECRET, PROD, NOW),
+    );
 
     expect(await verifySession(cookie, SECRET, NOW)).toBe(true);
   });
 
   it("finds the session among other cookies", async () => {
-    const session = cookieHeaderFrom(await createSessionCookie(SECRET, NOW));
+    const session = cookieHeaderFrom(
+      await createSessionCookie(SECRET, PROD, NOW),
+    );
 
     expect(
       await verifySession(`theme=dark; ${session}; lang=fr`, SECRET, NOW),
@@ -58,7 +73,9 @@ describe("verifySession", () => {
   });
 
   it("still accepts it one second before expiry", async () => {
-    const cookie = cookieHeaderFrom(await createSessionCookie(SECRET, NOW));
+    const cookie = cookieHeaderFrom(
+      await createSessionCookie(SECRET, PROD, NOW),
+    );
 
     expect(await verifySession(cookie, SECRET, NOW + ONE_YEAR_MS - 1000)).toBe(
       true,
@@ -66,7 +83,9 @@ describe("verifySession", () => {
   });
 
   it("rejects it one second past expiry", async () => {
-    const cookie = cookieHeaderFrom(await createSessionCookie(SECRET, NOW));
+    const cookie = cookieHeaderFrom(
+      await createSessionCookie(SECRET, PROD, NOW),
+    );
 
     expect(await verifySession(cookie, SECRET, NOW + ONE_YEAR_MS + 1000)).toBe(
       false,
@@ -74,7 +93,9 @@ describe("verifySession", () => {
   });
 
   it("rejects a cookie whose expiry was pushed back", async () => {
-    const cookie = cookieHeaderFrom(await createSessionCookie(SECRET, NOW));
+    const cookie = cookieHeaderFrom(
+      await createSessionCookie(SECRET, PROD, NOW),
+    );
     const extended = cookie.replace(/\.(\d+)\./, (_, expiry: string) => {
       return `.${Number(expiry) + ONE_YEAR_MS / 1000}.`;
     });
@@ -83,7 +104,9 @@ describe("verifySession", () => {
   });
 
   it("rejects a cookie whose signature was modified", async () => {
-    const cookie = cookieHeaderFrom(await createSessionCookie(SECRET, NOW));
+    const cookie = cookieHeaderFrom(
+      await createSessionCookie(SECRET, PROD, NOW),
+    );
     // Change the signature's first character: its 6 bits all count, unlike
     // the last character's, whose low bits are base64 padding.
     const start = cookie.lastIndexOf(".") + 1;
@@ -95,7 +118,7 @@ describe("verifySession", () => {
 
   it("rejects a cookie signed with another secret", async () => {
     const cookie = cookieHeaderFrom(
-      await createSessionCookie("another-secret-entirely", NOW),
+      await createSessionCookie("another-secret-entirely", PROD, NOW),
     );
 
     expect(await verifySession(cookie, SECRET, NOW)).toBe(false);
@@ -114,13 +137,13 @@ describe("verifySession", () => {
 
 describe("clearSessionCookie", () => {
   it("expires the cookie with the same attributes", () => {
-    expect(clearSessionCookie()).toBe(
+    expect(clearSessionCookie(PROD)).toBe(
       "session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
     );
   });
 
-  it("matches a session cookie set without Secure", () => {
-    expect(clearSessionCookie({ secure: false })).toBe(
+  it("matches the cookie set on http://localhost", () => {
+    expect(clearSessionCookie(LOCAL)).toBe(
       "session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
     );
   });

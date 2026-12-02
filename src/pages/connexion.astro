@@ -3,7 +3,6 @@
 // form that posts back to this page, keeping ?next= in the URL.
 import { env } from "cloudflare:workers";
 import Base from "../layouts/Base.astro";
-import { cookieIsSecure } from "../lib/server/auth/session";
 import { attemptSignIn } from "../lib/server/auth/sign-in";
 
 let failed = false;
@@ -14,8 +13,7 @@ if (Astro.request.method === "POST") {
     password: String(form.get("password") ?? ""),
     storedHash: env.OWNER_PASSWORD_HASH ?? "",
     secret: env.SESSION_SECRET ?? "",
-    next: Astro.url.searchParams.get("next"),
-    secure: cookieIsSecure(Astro.url),
+    url: Astro.url,
   });
   if (result.ok) {
     return new Response(null, {

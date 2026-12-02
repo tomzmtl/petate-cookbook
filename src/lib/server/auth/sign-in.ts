@@ -11,18 +11,18 @@ export type SignInResult =
  * Checks the submitted passphrase. On success, returns the session cookie and
  * where to go next. On failure, waits 500 ms first: that slows guessing
  * without stored state, and a timer costs no CPU.
+ * `url` is the sign-in page's own URL: it carries `?next=` and decides
+ * whether the cookie is `Secure`.
  */
 export async function attemptSignIn(input: {
   password: string;
   storedHash: string;
   secret: string;
-  next: string | null;
+  url: URL;
   now?: number;
-  /** Defaults to true; false only for http://localhost (see cookieIsSecure). */
-  secure?: boolean;
   sleep?: (ms: number) => Promise<void>;
 }): Promise<SignInResult> {
-  const { password, storedHash, secret, next } = input;
+  const { password, storedHash, secret, url } = input;
   const sleep = input.sleep ?? wait;
   // Without this, a missing secret would look like a wrong passphrase forever.
   if (storedHash === "") throw new Error("OWNER_PASSWORD_HASH is missing");
@@ -33,10 +33,8 @@ export async function attemptSignIn(input: {
   }
   return {
     ok: true,
-    location: safeNextPath(next),
-    setCookie: await createSessionCookie(secret, input.now ?? Date.now(), {
-      secure: input.secure ?? true,
-    }),
+    location: safeNextPath(url.searchParams.get("next")),
+    setCookie: await createSessionCookie(secret, url, input.now ?? Date.now()),
   };
 }
 

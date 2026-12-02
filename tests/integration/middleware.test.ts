@@ -11,7 +11,7 @@ const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 const page = async () => new Response("page", { status: 200 });
 
 async function sessionCookie(now = NOW): Promise<string> {
-  return (await createSessionCookie(SECRET, now)).split(";")[0];
+  return (await createSessionCookie(SECRET, new URL(SITE), now)).split(";")[0];
 }
 
 function get(path: string, headers: Record<string, string> = {}): Request {
