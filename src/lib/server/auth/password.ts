@@ -75,7 +75,9 @@ async function derive(
 ): Promise<Bytes> {
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(passphrase),
+    // NFKC, so the same passphrase matches however a keyboard encodes its
+    // accents and spaces. ASCII passphrases are unaffected.
+    new TextEncoder().encode(passphrase.normalize("NFKC")),
     "PBKDF2",
     false,
     ["deriveBits"],

@@ -54,6 +54,27 @@ describe("verifyPassword", () => {
     ).toBe(false);
   });
 
+  // Keyboards disagree on how to send "é" (one code point or "e" plus an
+  // accent) and French ones insert non-breaking spaces.
+  it("accepts the same accented passphrase in another Unicode form", async () => {
+    const typedOnAMac = "crème brûlée au gratin dauphinois".normalize("NFC");
+    const typedOnAnIpad = typedOnAMac.normalize("NFD");
+    expect(typedOnAnIpad).not.toBe(typedOnAMac);
+
+    const stored = await hashPassword(typedOnAMac, FAST);
+
+    expect(await verifyPassword(typedOnAnIpad, stored)).toBe(true);
+  });
+
+  it("treats non-breaking spaces as spaces", async () => {
+    const stored = await hashPassword(PASSPHRASE, FAST);
+    const withNbsp = PASSPHRASE.replaceAll(" ", "\u00a0");
+    const withNarrowNbsp = PASSPHRASE.replaceAll(" ", "\u202f");
+
+    expect(await verifyPassword(withNbsp, stored)).toBe(true);
+    expect(await verifyPassword(withNarrowNbsp, stored)).toBe(true);
+  });
+
   it("reads the iteration count back from the stored value", async () => {
     const stored = await hashPassword(PASSPHRASE, 1_234);
     const withOtherCount = stored.replace("$1234$", "$1235$");
