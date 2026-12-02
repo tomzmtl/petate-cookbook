@@ -2,9 +2,11 @@ import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 // Kept separate from astro.config.mjs so Vitest never loads Astro.
-// Both projects run inside workerd, with the bindings and compatibility
-// settings from wrangler.jsonc. `main` replaces the Astro entry, which only
-// exists after a build. E2E tests live in tests/e2e (Playwright).
+// `unit` and `integration` run inside workerd, with the bindings and
+// compatibility settings from wrangler.jsonc. `main` replaces the Astro entry,
+// which only exists after a build. `scripts` runs in plain Node, because its
+// tests start the repo's scripts as child processes, which workerd can't do.
+// E2E tests live in tests/e2e (Playwright).
 // Each test file gets its own empty D1; tests apply TEST_MIGRATIONS themselves.
 const workers = () =>
   cloudflareTest(async () => ({
@@ -27,6 +29,13 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["tests/integration/**/*.test.ts"],
+        },
+      },
+      {
+        test: {
+          name: "scripts",
+          environment: "node",
+          include: ["tests/scripts/**/*.test.ts"],
         },
       },
     ],

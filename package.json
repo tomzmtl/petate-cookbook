@@ -17,7 +17,7 @@
     "test:e2e": "playwright test",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
-    "deploy": "astro build && node scripts/check-public-assets.mjs && wrangler deploy",
+    "deploy": "npm run check && npm test && npm run test:e2e && astro build && node scripts/check-public-assets.mjs && wrangler deploy",
     "auth:set-password": "node scripts/set-password.mjs"
   },
   "dependencies": {
