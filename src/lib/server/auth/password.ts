@@ -8,11 +8,12 @@ const SALT_BYTES = 16;
 const HASH_BYTES = 32;
 
 /**
- * Sized from production measurements (Task 9 in tasks/todo.md): hashing costs
- * ~0.25 ms per 1,000 iterations on Cloudflare, about 3x slower than locally,
- * against the free plan's 10 ms CPU limit. 20,000 is ~5 ms of hashing plus
- * ~1 ms of page work. Each stored hash records its own count, so changing
- * this only affects hashes made afterwards.
+ * Sized from production measurements (December 2026): hashing costs about
+ * 0.25 ms per 1,000 iterations on Cloudflare, about 3x slower than locally,
+ * against the free plan's 10 ms CPU limit. At 40,000, sign-ins measured
+ * 9-20 ms; at 20,000 they measure 3-5 ms, including ~1 ms of page work.
+ * Each stored hash records its own count, so changing this only affects
+ * hashes made afterwards.
  */
 export const DEFAULT_ITERATIONS = 20_000;
 

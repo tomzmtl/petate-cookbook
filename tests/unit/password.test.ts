@@ -4,8 +4,8 @@ import {
   verifyPassword,
 } from "../../src/lib/server/auth/password";
 
-// A low count keeps the tests fast; the cost of real counts is measured
-// separately (see tasks/todo.md, Task 5).
+// A low count keeps the tests fast; the real count is sized from production
+// measurements (see DEFAULT_ITERATIONS).
 const FAST = 1_000;
 const PASSPHRASE = "gratin poireau bouillon cannelle tiroir";
 
