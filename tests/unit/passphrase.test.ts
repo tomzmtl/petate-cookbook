@@ -64,6 +64,12 @@ describe("passphraseProblem", () => {
     );
   });
 
+  it("refuses a passphrase the sign-in page would reject as too long", () => {
+    expect(passphraseProblem("mot ".repeat(300))).toBe(
+      "1200 characters found, at most 1024 allowed.",
+    );
+  });
+
   it("explains both problems at once", () => {
     expect(passphraseProblem("sel poivre ail")).toBe(
       "3 words found, at least 5 needed (words are separated by spaces or hyphens). 14 characters found, at least 25 needed.",

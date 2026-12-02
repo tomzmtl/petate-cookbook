@@ -1,7 +1,10 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { hashPassword } from "../../src/lib/server/auth/password";
 import { verifySession } from "../../src/lib/server/auth/session";
-import { attemptSignIn } from "../../src/lib/server/auth/sign-in";
+import {
+  attemptSignIn,
+  readSignInForm,
+} from "../../src/lib/server/auth/sign-in";
 
 const SITE = "https://recettes.example";
 const PASSPHRASE = "gratin poireau bouillon cannelle tiroir";
@@ -105,5 +108,79 @@ describe("attemptSignIn", () => {
     await expect(attempt({ storedHash: "" })).rejects.toThrow(
       "OWNER_PASSWORD_HASH is missing",
     );
+  });
+
+  it("fails loudly when OWNER_PASSWORD_HASH is corrupted", async () => {
+    // e.g. a `$` expanded by a shell or a truncated paste
+    await expect(
+      attempt({ storedHash: storedHash.slice(0, -10) }),
+    ).rejects.toThrow("OWNER_PASSWORD_HASH is missing or malformed");
+  });
+
+  it("refuses a passphrase over 1,024 characters without hashing it", async () => {
+    const huge = "mot ".repeat(300); // 1,200 characters
+    const hashOfHuge = await hashPassword(huge, 1_000);
+    const { calls, sleep } = fakeSleep();
+
+    // It would match if it were hashed, so a refusal proves it wasn't.
+    const result = await attempt({
+      password: huge,
+      storedHash: hashOfHuge,
+      sleep,
+    });
+
+    expect(result).toEqual({ ok: false });
+    expect(calls).toEqual([500]);
+  });
+});
+
+describe("readSignInForm", () => {
+  const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
+
+  function post(body: BodyInit | null, headers: Record<string, string> = FORM) {
+    return new Request(SITE + "/connexion", { method: "POST", body, headers });
+  }
+
+  it("reads the passphrase from the form, accents and spaces included", async () => {
+    const form = await readSignInForm(
+      post("password=cr%C3%A8me+br%C3%BBl%C3%A9e+au+four"),
+    );
+
+    expect(form).toEqual({ password: "crème brûlée au four" });
+  });
+
+  it("reads a missing field as an empty passphrase", async () => {
+    expect(await readSignInForm(post("autre=1"))).toEqual({ password: "" });
+  });
+
+  it.each([
+    ["a JSON body", '{"password":"x"}', { "Content-Type": "application/json" }],
+    [
+      "a multipart body",
+      "x",
+      { "Content-Type": "multipart/form-data; boundary=x" },
+    ],
+    ["no content type", "password=x", {}],
+    ["no body", null, {}],
+  ])("answers 400 to %s instead of crashing", async (_, body, headers) => {
+    expect(await readSignInForm(post(body, headers))).toEqual({ status: 400 });
+  });
+
+  it("answers 413 when Content-Length is over the limit, without reading", async () => {
+    const request = post("password=x", { ...FORM, "Content-Length": "20000" });
+
+    expect(await readSignInForm(request)).toEqual({ status: 413 });
+  });
+
+  it("answers 413 when the body itself is over the limit", async () => {
+    const request = post("password=" + "a".repeat(20_000));
+
+    expect(await readSignInForm(request)).toEqual({ status: 413 });
+  });
+
+  it("accepts a body just under the limit", async () => {
+    const form = await readSignInForm(post("password=" + "a".repeat(16_000)));
+
+    expect("password" in form && form.password.length).toBe(16_000);
   });
 });

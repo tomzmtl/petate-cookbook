@@ -39,6 +39,11 @@ export async function verifyPassword(
   );
 }
 
+/** Whether a stored value has the expected `pbkdf2$…` shape. */
+export function isStoredHash(stored: string): boolean {
+  return parse(stored) !== null;
+}
+
 // Workers' constant-time comparison. Astro's tsconfig includes the DOM lib,
 // whose SubtleCrypto type doesn't declare it.
 type WorkersSubtleCrypto = SubtleCrypto & {

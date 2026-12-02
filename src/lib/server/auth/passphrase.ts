@@ -1,5 +1,7 @@
 const MIN_WORDS = 5;
 const MIN_LENGTH = 25;
+/** Longer submissions are refused at sign-in without being hashed. */
+export const MAX_PASSPHRASE_LENGTH = 1024;
 
 /**
  * The owner's passphrase must have at least 5 words and 25 characters.
@@ -26,6 +28,11 @@ export function passphraseProblem(passphrase: string): string | null {
   }
   if (length < MIN_LENGTH) {
     problems.push(`${length} characters found, at least ${MIN_LENGTH} needed.`);
+  }
+  if (passphrase.length > MAX_PASSPHRASE_LENGTH) {
+    problems.push(
+      `${passphrase.length} characters found, at most ${MAX_PASSPHRASE_LENGTH} allowed.`,
+    );
   }
   return problems.length === 0 ? null : problems.join(" ");
 }

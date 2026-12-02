@@ -35,6 +35,18 @@ test.describe("connexion", () => {
     await expect(page).toHaveURL("/connexion?next=/liste");
   });
 
+  test("a malformed sign-in request is refused, not crashed on", async ({
+    request,
+    baseURL,
+  }) => {
+    const response = await request.post("/connexion", {
+      headers: { Origin: baseURL!, "Content-Type": "application/json" },
+      data: '{"password":"x"}',
+    });
+
+    expect(response.status()).toBe(400);
+  });
+
   test("the sign-in page ships no JavaScript", async ({ page }) => {
     const scriptRequests: string[] = [];
     page.on("request", (request) => {

@@ -3,14 +3,15 @@
 // form that posts back to this page, keeping ?next= in the URL.
 import { env } from "cloudflare:workers";
 import Base from "../layouts/Base.astro";
-import { attemptSignIn } from "../lib/server/auth/sign-in";
+import { attemptSignIn, readSignInForm } from "../lib/server/auth/sign-in";
 
 let failed = false;
 
 if (Astro.request.method === "POST") {
-  const form = await Astro.request.formData();
+  const form = await readSignInForm(Astro.request);
+  if ("status" in form) return new Response(null, { status: form.status });
   const result = await attemptSignIn({
-    password: String(form.get("password") ?? ""),
+    password: form.password,
     storedHash: env.OWNER_PASSWORD_HASH ?? "",
     secret: env.SESSION_SECRET ?? "",
     url: Astro.url,
