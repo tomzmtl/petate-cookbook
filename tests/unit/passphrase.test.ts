@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { isStrongPassphrase } from "../../src/lib/server/auth/passphrase";
+import {
+  isStrongPassphrase,
+  passphraseProblem,
+} from "../../src/lib/server/auth/passphrase";
 
 // The code is public, so the passphrase is the only real defence:
 // at least 5 words and at least 25 characters.
@@ -29,6 +32,41 @@ describe("isStrongPassphrase", () => {
   it("doesn't count padding spaces as characters or words", () => {
     expect(isStrongPassphrase("   sel   poivre   ail   thym   miel   ")).toBe(
       false,
+    );
+  });
+});
+
+// The script can't show the passphrase, so it says what it counted instead.
+describe("passphraseProblem", () => {
+  it("is null for a strong passphrase", () => {
+    expect(
+      passphraseProblem("gratin poireau bouillon cannelle tiroir"),
+    ).toBeNull();
+  });
+
+  it("explains a missing word, with the counts", () => {
+    expect(
+      passphraseProblem("bouillabaisse ratatouille vichyssoise clafoutis"),
+    ).toBe(
+      "4 words found, at least 5 needed (words are separated by spaces or hyphens).",
+    );
+  });
+
+  it("counts words joined by other characters as one word", () => {
+    expect(passphraseProblem("gratin_poireau_bouillon_cannelle")).toBe(
+      "1 word found, at least 5 needed (words are separated by spaces or hyphens).",
+    );
+  });
+
+  it("explains a passphrase that's too short", () => {
+    expect(passphraseProblem("sel poivre ail thym miel")).toBe(
+      "24 characters found, at least 25 needed.",
+    );
+  });
+
+  it("explains both problems at once", () => {
+    expect(passphraseProblem("sel poivre ail")).toBe(
+      "3 words found, at least 5 needed (words are separated by spaces or hyphens). 14 characters found, at least 25 needed.",
     );
   });
 });

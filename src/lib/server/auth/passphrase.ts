@@ -7,6 +7,25 @@ const MIN_LENGTH = 25;
  * don't count towards the length.
  */
 export function isStrongPassphrase(passphrase: string): boolean {
+  return passphraseProblem(passphrase) === null;
+}
+
+/**
+ * Why a passphrase is refused, as counts only (never the text itself), or
+ * null when it's strong enough.
+ */
+export function passphraseProblem(passphrase: string): string | null {
   const words = passphrase.split(/[\s-]+/).filter(Boolean);
-  return words.length >= MIN_WORDS && words.join(" ").length >= MIN_LENGTH;
+  const length = words.join(" ").length;
+  const problems: string[] = [];
+  if (words.length < MIN_WORDS) {
+    const found = words.length === 1 ? "1 word" : `${words.length} words`;
+    problems.push(
+      `${found} found, at least ${MIN_WORDS} needed (words are separated by spaces or hyphens).`,
+    );
+  }
+  if (length < MIN_LENGTH) {
+    problems.push(`${length} characters found, at least ${MIN_LENGTH} needed.`);
+  }
+  return problems.length === 0 ? null : problems.join(" ");
 }

@@ -8,7 +8,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
-import { isStrongPassphrase } from "../src/lib/server/auth/passphrase.ts";
+import { passphraseProblem } from "../src/lib/server/auth/passphrase.ts";
 import {
   DEFAULT_ITERATIONS,
   hashPassword,
@@ -36,10 +36,9 @@ const [first, second] = await askHidden([
 ]);
 if (first !== second)
   fail("The two passphrases don't match. Nothing was written.");
-if (!isStrongPassphrase(first)) {
-  fail(
-    "Too weak: use at least 5 words and 25 characters. Nothing was written.",
-  );
+const problem = passphraseProblem(first);
+if (problem !== null) {
+  fail(`Too weak: ${problem} Nothing was written.`);
 }
 
 const hash = await hashPassword(first, DEFAULT_ITERATIONS);
