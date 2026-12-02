@@ -8,11 +8,11 @@
     "directory": "./dist",
     "binding": "ASSETS",
   },
-  // Local only for now: the remote database_id is added at the first deploy.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "petate-cookbook",
+      "database_id": "4226147d-dd55-4da9-b5a2-2ac36a93a654",
       "migrations_dir": "migrations",
     },
   ],
