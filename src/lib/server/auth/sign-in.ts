@@ -1,7 +1,7 @@
 import { MAX_PASSPHRASE_LENGTH } from "./passphrase";
 import { isStoredHash, verifyPassword } from "./password";
 import { safeNextPath } from "./routes";
-import { createSessionCookie } from "./session";
+import { createSessionCookie, sessionSigningSecret } from "./session";
 
 const FAILURE_DELAY_MS = 500;
 // Room for a 1,024-character passphrase, percent-encoded, and nothing more.
@@ -21,12 +21,12 @@ export type SignInResult =
 export async function attemptSignIn(input: {
   password: string;
   storedHash: string;
-  secret: string;
+  sessionSecret: string;
   url: URL;
   now?: number;
   sleep?: (ms: number) => Promise<void>;
 }): Promise<SignInResult> {
-  const { password, storedHash, secret, url } = input;
+  const { password, storedHash, sessionSecret, url } = input;
   const sleep = input.sleep ?? wait;
   // Without this, a missing or corrupted secret would look like a wrong
   // passphrase forever.
@@ -43,7 +43,11 @@ export async function attemptSignIn(input: {
   return {
     ok: true,
     location: safeNextPath(url.searchParams.get("next")),
-    setCookie: await createSessionCookie(secret, url, input.now ?? Date.now()),
+    setCookie: await createSessionCookie(
+      sessionSigningSecret(sessionSecret, storedHash),
+      url,
+      input.now ?? Date.now(),
+    ),
   };
 }
 

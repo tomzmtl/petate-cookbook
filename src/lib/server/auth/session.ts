@@ -1,7 +1,8 @@
 // The owner's session: a cookie holding `owner.<expiry>.<signature>`, where
-// the signature is HMAC-SHA256 over `owner.<expiry>` with SESSION_SECRET.
-// There's no server-side session table: rotating SESSION_SECRET signs out
-// every device.
+// the signature is HMAC-SHA256 over `owner.<expiry>`. The key is
+// SESSION_SECRET plus the stored passphrase hash (sessionSigningSecret).
+// There's no server-side session table: setting a new passphrase or rotating
+// SESSION_SECRET signs out every device.
 
 const COOKIE = "session";
 const SUBJECT = "owner";
@@ -23,6 +24,19 @@ function attributes(url: URL): string {
   return cookieIsSecure(url)
     ? "Path=/; HttpOnly; Secure; SameSite=Lax"
     : "Path=/; HttpOnly; SameSite=Lax";
+}
+
+/**
+ * The key sessions are signed with. Including the stored passphrase hash
+ * means a cookie taken from a lost device dies when the owner sets a new
+ * passphrase. Empty when SESSION_SECRET is missing, which makes signing and
+ * verifying fail loudly.
+ */
+export function sessionSigningSecret(
+  sessionSecret: string,
+  passwordHash: string,
+): string {
+  return sessionSecret === "" ? "" : `${sessionSecret}\n${passwordHash}`;
 }
 
 /** A `Set-Cookie` value that signs the owner in for one year. */

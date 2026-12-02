@@ -3,6 +3,7 @@ import {
   clearSessionCookie,
   cookieIsSecure,
   createSessionCookie,
+  sessionSigningSecret,
   verifySession,
 } from "../../src/lib/server/auth/session";
 
@@ -168,5 +169,30 @@ describe("cookieIsSecure", () => {
     "https://127.0.0.1.evil.example/connexion",
   ])("is true for %s", (url) => {
     expect(cookieIsSecure(new URL(url))).toBe(true);
+  });
+});
+
+// Sessions are signed with SESSION_SECRET plus the stored passphrase hash,
+// so setting a new passphrase signs out every device.
+describe("sessionSigningSecret", () => {
+  it("changes when the passphrase hash changes", () => {
+    expect(sessionSigningSecret(SECRET, "pbkdf2$1$a$b")).not.toBe(
+      sessionSigningSecret(SECRET, "pbkdf2$1$a$c"),
+    );
+  });
+
+  it("changes when SESSION_SECRET changes", () => {
+    expect(sessionSigningSecret(SECRET, "pbkdf2$1$a$b")).not.toBe(
+      sessionSigningSecret("another-secret-entirely", "pbkdf2$1$a$b"),
+    );
+  });
+
+  it("is empty when SESSION_SECRET is missing, so signing fails loudly", async () => {
+    const key = sessionSigningSecret("", "pbkdf2$1$a$b");
+
+    expect(key).toBe("");
+    await expect(createSessionCookie(key, PROD, NOW)).rejects.toThrow(
+      "SESSION_SECRET is empty",
+    );
   });
 });

@@ -1,6 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { hashPassword } from "../../src/lib/server/auth/password";
-import { verifySession } from "../../src/lib/server/auth/session";
+import {
+  sessionSigningSecret,
+  verifySession,
+} from "../../src/lib/server/auth/session";
 import {
   attemptSignIn,
   readSignInForm,
@@ -21,7 +24,7 @@ function attempt(overrides: Partial<Parameters<typeof attemptSignIn>[0]> = {}) {
   return attemptSignIn({
     password: PASSPHRASE,
     storedHash,
-    secret: SECRET,
+    sessionSecret: SECRET,
     url: new URL(SITE + "/connexion"),
     now: NOW,
     ...overrides,
@@ -42,8 +45,27 @@ describe("attemptSignIn", () => {
     if (!result.ok) return;
     expect(result.location).toBe("/liste");
     expect(
-      await verifySession(result.setCookie.split(";")[0], SECRET, NOW),
+      await verifySession(
+        result.setCookie.split(";")[0],
+        sessionSigningSecret(SECRET, storedHash),
+        NOW,
+      ),
     ).toBe(true);
+  });
+
+  it("issues a session that stops working once the passphrase is changed", async () => {
+    const result = await attempt();
+    const hashAfterChange = await hashPassword(PASSPHRASE, 1_000); // new salt
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(
+      await verifySession(
+        result.setCookie.split(";")[0],
+        sessionSigningSecret(SECRET, hashAfterChange),
+        NOW,
+      ),
+    ).toBe(false);
   });
 
   it("goes back to the page named in ?next=", async () => {

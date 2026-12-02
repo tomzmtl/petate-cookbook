@@ -52,9 +52,11 @@ if (target === "local") {
   console.log(
     `${KEY} written to ${DEV_VARS} (${DEFAULT_ITERATIONS} iterations).`,
   );
+  console.log("Restart `npm run dev`; local sessions are signed out.");
 } else {
   await putSecret(hash);
   console.log(`${KEY} sent to Wrangler (${DEFAULT_ITERATIONS} iterations).`);
+  console.log("Every device is now signed out and has to sign in again.");
 }
 
 /** Reads one line per prompt without echoing what's typed. */
