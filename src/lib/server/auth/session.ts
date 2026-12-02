@@ -6,12 +6,30 @@
 const COOKIE = "session";
 const SUBJECT = "owner";
 const ONE_YEAR_S = 60 * 60 * 24 * 365;
-const ATTRIBUTES = "Path=/; HttpOnly; Secure; SameSite=Lax";
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+type CookieOptions = { secure?: boolean };
+
+function attributes({ secure = true }: CookieOptions): string {
+  return secure
+    ? "Path=/; HttpOnly; Secure; SameSite=Lax"
+    : "Path=/; HttpOnly; SameSite=Lax";
+}
+
+/**
+ * Whether the cookie should be `Secure` for this request: always, except on
+ * http://localhost, where WebKit refuses to store Secure cookies (local dev
+ * and the e2e tests). Production is never localhost.
+ */
+export function cookieIsSecure(url: URL): boolean {
+  return !LOCAL_HOSTS.has(url.hostname);
+}
 
 /** A `Set-Cookie` value that signs the owner in for one year. */
 export async function createSessionCookie(
   secret: string,
   now = Date.now(),
+  options: CookieOptions = {},
 ): Promise<string> {
   const expires = Math.floor(now / 1000) + ONE_YEAR_S;
   const payload = `${SUBJECT}.${expires}`;
@@ -20,7 +38,7 @@ export async function createSessionCookie(
     await hmacKey(secret),
     new TextEncoder().encode(payload),
   );
-  return `${COOKIE}=${payload}.${toBase64Url(new Uint8Array(signature))}; ${ATTRIBUTES}; Max-Age=${ONE_YEAR_S}`;
+  return `${COOKIE}=${payload}.${toBase64Url(new Uint8Array(signature))}; ${attributes(options)}; Max-Age=${ONE_YEAR_S}`;
 }
 
 /** Whether a `Cookie` request header holds a valid, unexpired session. */
@@ -47,8 +65,8 @@ export async function verifySession(
 }
 
 /** A `Set-Cookie` value that signs the owner out. */
-export function clearSessionCookie(): string {
-  return `${COOKIE}=; ${ATTRIBUTES}; Max-Age=0`;
+export function clearSessionCookie(options: CookieOptions = {}): string {
+  return `${COOKIE}=; ${attributes(options)}; Max-Age=0`;
 }
 
 async function hmacKey(secret: string): Promise<CryptoKey> {

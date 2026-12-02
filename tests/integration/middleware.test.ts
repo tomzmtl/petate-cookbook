@@ -60,6 +60,18 @@ describe("signed out", () => {
 
     expect(response.status).toBe(302);
   });
+
+  it("sends a POST to the sign-in page without next (you can't go back to a POST)", async () => {
+    const response = await protect(
+      post("/deconnexion", { Origin: SITE }),
+      SECRET,
+      NOW,
+      page,
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe("/connexion");
+  });
 });
 
 describe("with a session cookie", () => {
@@ -69,6 +81,31 @@ describe("with a session cookie", () => {
     const response = await protect(request, SECRET, NOW, page);
 
     expect(response.status).toBe(200);
+  });
+
+  it("marks a private page as not cacheable", async () => {
+    const request = get("/liste", { Cookie: await sessionCookie() });
+
+    const response = await protect(request, SECRET, NOW, page);
+
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
+  it("handles a private page that answers with a redirect", async () => {
+    const request = get("/liste", { Cookie: await sessionCookie() });
+    // Response.redirect() has immutable headers.
+    const redirectingPage = async () => Response.redirect(SITE + "/", 302);
+
+    const response = await protect(request, SECRET, NOW, redirectingPage);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+
+  it("leaves caching of public pages alone", async () => {
+    const response = await protect(get("/"), SECRET, NOW, page);
+
+    expect(response.headers.get("Cache-Control")).toBeNull();
   });
 
   it("treats a tampered cookie as signed out", async () => {

@@ -15,3 +15,25 @@ body {
   margin: 0;
   padding: var(--space);
 }
+
+/* Forms: large touch targets for the iPad and phone. */
+.narrow {
+  max-width: 24rem;
+}
+
+form {
+  display: grid;
+  gap: calc(var(--space) / 2);
+}
+
+input,
+button {
+  font: inherit;
+  padding: 0.6em 0.8em;
+  min-height: 2.75rem;
+}
+
+.error {
+  margin: 0;
+  color: #a4161a;
+}

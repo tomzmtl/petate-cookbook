@@ -30,15 +30,23 @@ export async function protect(
   const kind = classifyRoute(url.pathname);
   if (kind === "public") return next();
   if (await verifySession(request.headers.get("Cookie"), secret, now)) {
-    return next();
+    // Keep private pages out of caches and the back/forward history, so
+    // they can't be seen again after signing out on a shared device.
+    // Copied because some responses (e.g. Response.redirect) have immutable headers.
+    const page = await next();
+    const response = new Response(page.body, page);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
   if (kind === "private-api") {
     return new Response("Unauthorized", { status: 401 });
   }
-  return new Response(null, {
-    status: 302,
-    headers: { Location: signInUrl(url.pathname + url.search) },
-  });
+  // Only a page you can navigate to (GET) is worth coming back to.
+  const location =
+    request.method === "GET"
+      ? signInUrl(url.pathname + url.search)
+      : "/connexion";
+  return new Response(null, { status: 302, headers: { Location: location } });
 }
 
 function signInUrl(path: string): string {

@@ -1,0 +1,52 @@
+---
+// Public (on the allowlist in src/lib/server/auth/routes.ts). Zero JS: a plain
+// form that posts back to this page, keeping ?next= in the URL.
+import { env } from "cloudflare:workers";
+import Base from "../layouts/Base.astro";
+import { cookieIsSecure } from "../lib/server/auth/session";
+import { attemptSignIn } from "../lib/server/auth/sign-in";
+
+let failed = false;
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const result = await attemptSignIn({
+    password: String(form.get("password") ?? ""),
+    storedHash: env.OWNER_PASSWORD_HASH ?? "",
+    secret: env.SESSION_SECRET ?? "",
+    next: Astro.url.searchParams.get("next"),
+    secure: cookieIsSecure(Astro.url),
+  });
+  if (result.ok) {
+    return new Response(null, {
+      status: 303,
+      headers: { Location: result.location, "Set-Cookie": result.setCookie },
+    });
+  }
+  failed = true;
+  Astro.response.status = 401;
+}
+---
+
+<Base title="Connexion">
+  <main class="narrow">
+    <h1>Connexion</h1>
+    <form method="post">
+      <label for="password">Mot de passe</label>
+      <input
+        id="password"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        required
+        autofocus
+      />
+      {failed && (
+        <p class="error" role="alert">
+          Mot de passe incorrect
+        </p>
+      )}
+      <button type="submit">Se connecter</button>
+    </form>
+  </main>
+</Base>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clearSessionCookie,
+  cookieIsSecure,
   createSessionCookie,
   verifySession,
 } from "../../src/lib/server/auth/session";
@@ -24,6 +25,14 @@ describe("createSessionCookie", () => {
     expect(setCookie).toContain("; Secure");
     expect(setCookie).toContain("; SameSite=Lax");
     expect(setCookie).toContain("; Max-Age=31536000");
+  });
+
+  it("can omit Secure, for http://localhost only", async () => {
+    const setCookie = await createSessionCookie(SECRET, NOW, { secure: false });
+
+    expect(setCookie).not.toContain("Secure");
+    expect(setCookie).toContain("; HttpOnly");
+    expect(setCookie).toContain("; SameSite=Lax");
   });
 
   it("refuses an empty secret, naming the missing variable", async () => {
@@ -108,5 +117,33 @@ describe("clearSessionCookie", () => {
     expect(clearSessionCookie()).toBe(
       "session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
     );
+  });
+
+  it("matches a session cookie set without Secure", () => {
+    expect(clearSessionCookie({ secure: false })).toBe(
+      "session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0",
+    );
+  });
+});
+
+// WebKit won't store a Secure cookie over http://localhost, so local dev and
+// the e2e tests drop it there. Everywhere else it stays.
+describe("cookieIsSecure", () => {
+  it.each([
+    "http://localhost:4321/connexion",
+    "http://127.0.0.1:4321/connexion",
+    "http://[::1]:4321/connexion",
+  ])("is false for local %s", (url) => {
+    expect(cookieIsSecure(new URL(url))).toBe(false);
+  });
+
+  it.each([
+    "https://recettes.petate.workers.dev/connexion",
+    "http://recettes.petate.workers.dev/connexion",
+    "https://localhost.evil.example/connexion",
+    "https://evil-localhost/connexion",
+    "https://127.0.0.1.evil.example/connexion",
+  ])("is true for %s", (url) => {
+    expect(cookieIsSecure(new URL(url))).toBe(true);
   });
 });
