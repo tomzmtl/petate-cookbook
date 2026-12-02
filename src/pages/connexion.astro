@@ -39,9 +39,11 @@ if (Astro.request.method === "POST") {
         autocomplete="current-password"
         required
         autofocus
+        aria-invalid={failed ? "true" : undefined}
+        aria-describedby={failed ? "password-error" : undefined}
       />
       {failed && (
-        <p class="error" role="alert">
+        <p id="password-error" class="error" role="alert">
           Mot de passe incorrect
         </p>
       )}

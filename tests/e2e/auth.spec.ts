@@ -24,6 +24,21 @@ test.describe("connexion", () => {
     await expect(page).toHaveURL(/\/connexion/);
   });
 
+  test("the error is tied to the passphrase field, for screen readers", async ({
+    page,
+  }) => {
+    await page.goto("/connexion");
+    const field = page.getByLabel("Mot de passe");
+    await expect(field).not.toHaveAttribute("aria-invalid");
+    await expect(field).not.toHaveAttribute("aria-describedby");
+
+    await field.fill("pas le bon mot de passe");
+    await page.getByRole("button", { name: "Se connecter" }).click();
+
+    await expect(field).toHaveAccessibleDescription("Mot de passe incorrect");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+  });
+
   test("the right passphrase leads to /liste, and signing out locks it again", async ({
     page,
   }) => {
