@@ -1,10 +1,13 @@
 // Sets the owner's passphrase.
 //   npm run auth:set-password -- --local    writes OWNER_PASSWORD_HASH to .dev.vars
 //   npm run auth:set-password -- --remote   pipes it to `wrangler secret put`
-// The passphrase is read twice with hidden input. The hash is never printed
-// and never written anywhere else.
+// Add --generate to have six random words chosen for you (recommended): the
+// passphrase is the site's only real defence, and people are bad at random.
+// Otherwise the passphrase is typed twice with hidden input. The hash is
+// never printed and never written anywhere else.
 
 import { execFileSync, spawn } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
@@ -14,28 +17,27 @@ import {
   hashPassword,
 } from "../src/lib/server/auth/password.ts";
 import { setDevVar } from "./lib/dev-vars.mjs";
+import {
+  generatePassphrase,
+  parseWordList,
+} from "./lib/generate-passphrase.mjs";
 
 const KEY = "OWNER_PASSWORD_HASH";
 const DEV_VARS = ".dev.vars";
+const WORD_LIST = new URL("./lib/eff-large-wordlist.txt", import.meta.url);
+const GENERATED_WORDS = 6; // 6 of 7,776 words: about 77 bits
 
-const target = process.argv.includes("--remote")
-  ? "remote"
-  : process.argv.includes("--local")
-    ? "local"
-    : null;
-if (
-  target === null ||
-  process.argv.includes("--local") === process.argv.includes("--remote")
-) {
-  fail("Pass exactly one of --local or --remote.");
+const flags = new Set(process.argv.slice(2));
+if (flags.has("--local") === flags.has("--remote")) {
+  fail(
+    "Pass exactly one of --local or --remote (and --generate to have a passphrase chosen for you).",
+  );
 }
+const target = flags.has("--local") ? "local" : "remote";
 
-const [first, second] = await askHidden([
-  "Passphrase (at least 5 words, 25 characters): ",
-  "Same passphrase again: ",
-]);
-if (first !== second)
-  fail("The two passphrases don't match. Nothing was written.");
+const first = flags.has("--generate")
+  ? await generateAndConfirm()
+  : await askTwice();
 const problem = passphraseProblem(first);
 if (problem !== null) {
   fail(`Too weak: ${problem} Nothing was written.`);
@@ -57,6 +59,43 @@ if (target === "local") {
   await putSecret(hash);
   console.log(`${KEY} sent to Wrangler (${DEFAULT_ITERATIONS} iterations).`);
   console.log("Every device is now signed out and has to sign in again.");
+}
+
+async function askTwice() {
+  console.log(
+    "Tip: add --generate to get six random words; a phrase you make up is easier to guess.",
+  );
+  const [first, second] = await askHidden([
+    "Passphrase (at least 5 randomly chosen words, 25 characters): ",
+    "Same passphrase again: ",
+  ]);
+  if (first !== second) {
+    fail("The two passphrases don't match. Nothing was written.");
+  }
+  return first;
+}
+
+/** Shows a new random passphrase once, then has the owner type it back. */
+async function generateAndConfirm() {
+  const words = parseWordList(readFileSync(WORD_LIST, "utf8"));
+  if (new Set(words).size !== 7776) {
+    fail("The word list is incomplete. Nothing was written.");
+  }
+  const passphrase = generatePassphrase(
+    words,
+    GENERATED_WORDS,
+    randomInt,
+    (candidate) => passphraseProblem(candidate) === null,
+  );
+  console.log(
+    `\nYour new passphrase (it is shown only this once):\n\n    ${passphrase}\n\n` +
+      "Save it in your password manager or write it down, then clear this terminal.\n",
+  );
+  const [typed] = await askHidden(["Type it to confirm you have it: "]);
+  if (typed.trim() !== passphrase) {
+    fail("That doesn't match the passphrase above. Nothing was written.");
+  }
+  return passphrase;
 }
 
 /** Reads one line per prompt without echoing what's typed. */
