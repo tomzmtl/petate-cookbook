@@ -67,6 +67,8 @@ describe("verifyPassword", () => {
     ["another algorithm", "bcrypt$1000$c2FsdA==$aGFzaA=="],
     ["a non-numeric count", "pbkdf2$many$c2FsdA==$aGFzaA=="],
     ["missing parts", "pbkdf2$1000$c2FsdA=="],
+    ["a hash of the wrong length", "pbkdf2$1000$c2FsdA==$aGFzaA=="],
+    ["invalid base64", "pbkdf2$1000$!!!!$!!!!"],
   ])(
     "rejects a malformed stored value (%s) without throwing",
     async (_, stored) => {
