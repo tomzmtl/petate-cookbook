@@ -2,7 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "compatibility_date": "2026-11-23",
   "compatibility_flags": ["global_fetch_strictly_public"],
-  "name": "petate-cookbook",
+  "name": "recettes",
   "main": "@astrojs/cloudflare/entrypoints/server",
   "assets": {
     "directory": "./dist",
