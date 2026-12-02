@@ -18,11 +18,10 @@ npm install
 npm run db:migrate:local
 ```
 
-Create `.dev.vars` with a random session secret. The file is gitignored and must stay that way.
+Create `.dev.vars` with a random session secret. The file is gitignored and must stay that way. This replaces any existing `.dev.vars`, so run it on a fresh clone only. The `umask` makes the file readable by you alone from the start.
 
 ```sh
-echo "SESSION_SECRET='$(openssl rand -base64 32)'" > .dev.vars
-chmod 600 .dev.vars
+(umask 077; echo "SESSION_SECRET='$(openssl rand -base64 32)'" > .dev.vars)
 ```
 
 Set a passphrase. `--generate` picks six random words, shows them once and asks you to type them back. It writes only the hash, to `.dev.vars`.
@@ -88,7 +87,7 @@ npx wrangler deployments list
 npx wrangler rollback <version-id>
 ```
 
-A rollback restores the Worker's code only. It doesn't undo D1 migrations or secrets.
+A rollback brings back that version's code, static files and secrets. If a secret has changed since that version, Wrangler asks first. So rolling back past a new passphrase or `SESSION_SECRET` restores the old one: set it again afterwards. A rollback doesn't undo D1 migrations.
 
 ## License
 
