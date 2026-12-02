@@ -8,11 +8,13 @@ const SALT_BYTES = 16;
 const HASH_BYTES = 32;
 
 /**
- * Chosen to stay well inside the free plan's 10 ms CPU limit per request.
- * Measured in local workerd: ~0.076 ms per 1,000 iterations (see Task 5 in
- * tasks/todo.md). Production is re-measured in Task 9.
+ * Sized from production measurements (Task 9 in tasks/todo.md): hashing costs
+ * ~0.25 ms per 1,000 iterations on Cloudflare, about 3x slower than locally,
+ * against the free plan's 10 ms CPU limit. 20,000 is ~5 ms of hashing plus
+ * ~1 ms of page work. Each stored hash records its own count, so changing
+ * this only affects hashes made afterwards.
  */
-export const DEFAULT_ITERATIONS = 40_000;
+export const DEFAULT_ITERATIONS = 20_000;
 
 export async function hashPassword(
   passphrase: string,
