@@ -125,6 +125,17 @@ describe("verifySession", () => {
     expect(await verifySession(cookie, SECRET, NOW)).toBe(false);
   });
 
+  it("rejects an unexpired cookie whose signature isn't valid base64", async () => {
+    // The right shape and a future expiry get it past the cheap checks; a
+    // single base64 character can't be decoded, so verification must stop
+    // there instead of handing nothing to crypto.subtle.verify.
+    const expires = Math.floor(NOW / 1000) + 3600;
+
+    expect(await verifySession(`session=owner.${expires}.A`, SECRET, NOW)).toBe(
+      false,
+    );
+  });
+
   it.each([
     ["no Cookie header", null],
     ["no session cookie", "theme=dark"],
