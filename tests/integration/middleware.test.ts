@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import { protect } from "../../src/lib/server/auth/guard";
+import { createSessionCookie } from "../../src/lib/server/auth/session";
+
+const SITE = "https://recettes.example";
+const SECRET = "test-session-secret-not-a-real-one";
+const NOW = Date.UTC(2026, 11, 1, 12, 0, 0);
+const ONE_YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+
+/** Stands in for the Astro page that would render behind the middleware. */
+const page = async () => new Response("page", { status: 200 });
+
+async function sessionCookie(now = NOW): Promise<string> {
+  return (await createSessionCookie(SECRET, now)).split(";")[0];
+}
+
+function get(path: string, headers: Record<string, string> = {}): Request {
+  return new Request(SITE + path, { headers });
+}
+
+function post(path: string, headers: Record<string, string> = {}): Request {
+  return new Request(SITE + path, { method: "POST", headers });
+}
+
+describe("signed out", () => {
+  it("redirects a private page to the sign-in page, keeping the path", async () => {
+    const response = await protect(get("/liste"), SECRET, NOW, page);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe("/connexion?next=/liste");
+  });
+
+  it("keeps the query string in next, encoded", async () => {
+    const response = await protect(get("/liste?tri=rayon"), SECRET, NOW, page);
+
+    expect(response.headers.get("Location")).toBe(
+      "/connexion?next=/liste%3Ftri%3Drayon",
+    );
+  });
+
+  it("answers a private API route with 401", async () => {
+    const response = await protect(get("/api/x"), SECRET, NOW, page);
+
+    expect(response.status).toBe(401);
+  });
+
+  it("serves public pages", async () => {
+    const response = await protect(get("/"), SECRET, NOW, page);
+
+    expect(response.status).toBe(200);
+  });
+
+  it("can't reach a private page through a dot-segment in a public path", async () => {
+    const response = await protect(
+      get("/recettes/%2e%2e/liste"),
+      SECRET,
+      NOW,
+      page,
+    );
+
+    expect(response.status).toBe(302);
+  });
+});
+
+describe("with a session cookie", () => {
+  it("serves a private page when the cookie is valid", async () => {
+    const request = get("/liste", { Cookie: await sessionCookie() });
+
+    const response = await protect(request, SECRET, NOW, page);
+
+    expect(response.status).toBe(200);
+  });
+
+  it("treats a tampered cookie as signed out", async () => {
+    const tampered = (await sessionCookie()).replace(/\.(\d+)\./, (_, e) => {
+      return `.${Number(e) + 1}.`;
+    });
+
+    const response = await protect(
+      get("/liste", { Cookie: tampered }),
+      SECRET,
+      NOW,
+      page,
+    );
+
+    expect(response.status).toBe(302);
+  });
+
+  it("treats an expired cookie as signed out", async () => {
+    const request = get("/liste", { Cookie: await sessionCookie() });
+
+    const response = await protect(
+      request,
+      SECRET,
+      NOW + ONE_YEAR_MS + 1000,
+      page,
+    );
+
+    expect(response.status).toBe(302);
+  });
+
+  it("fails loudly when SESSION_SECRET is missing", async () => {
+    const request = get("/liste", { Cookie: await sessionCookie() });
+
+    await expect(protect(request, "", NOW, page)).rejects.toThrow(
+      "SESSION_SECRET is empty",
+    );
+  });
+});
+
+describe("state-changing requests", () => {
+  it("accepts a same-site POST", async () => {
+    const request = post("/deconnexion", {
+      Origin: SITE,
+      Cookie: await sessionCookie(),
+    });
+
+    const response = await protect(request, SECRET, NOW, page);
+
+    expect(response.status).toBe(200);
+  });
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"])(
+    "rejects a %s from another site with 403, even when signed in",
+    async (method) => {
+      const request = new Request(SITE + "/deconnexion", {
+        method,
+        headers: {
+          Origin: "https://evil.example",
+          Cookie: await sessionCookie(),
+        },
+      });
+
+      const response = await protect(request, SECRET, NOW, page);
+
+      expect(response.status).toBe(403);
+    },
+  );
+
+  it("rejects a POST with no Origin header", async () => {
+    const request = post("/deconnexion", { Cookie: await sessionCookie() });
+
+    const response = await protect(request, SECRET, NOW, page);
+
+    expect(response.status).toBe(403);
+  });
+
+  it("rejects a cross-site POST to the public sign-in page", async () => {
+    const request = post("/connexion", { Origin: "https://evil.example" });
+
+    const response = await protect(request, SECRET, NOW, page);
+
+    expect(response.status).toBe(403);
+  });
+
+  it("lets a cross-site GET through to a public page", async () => {
+    const request = get("/", { Origin: "https://evil.example" });
+
+    const response = await protect(request, SECRET, NOW, page);
+
+    expect(response.status).toBe(200);
+  });
+});

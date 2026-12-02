@@ -16,6 +16,11 @@
       "migrations_dir": "migrations",
     },
   ],
+  // Values live in .dev.vars locally and in Worker secrets in production
+  // (set with `npm run auth:set-password` and `wrangler secret put`).
+  "secrets": {
+    "required": ["SESSION_SECRET", "OWNER_PASSWORD_HASH"],
+  },
   "observability": {
     "enabled": true,
   },
