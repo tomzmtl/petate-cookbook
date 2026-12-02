@@ -29,6 +29,7 @@ npm-debug.log*
 /CLAUDE.md
 /spec/
 /tasks/
+/.claude/skills/
 
 # claude code personal settings
 .claude/settings.local.json
