@@ -38,6 +38,23 @@ test.describe("page d'accueil", () => {
     expect(cspErrors).toEqual([]);
   });
 
+  test("serves its favicons as static files", async ({ request }) => {
+    for (const path of ["/favicon.svg", "/favicon.ico"]) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(200);
+    }
+  });
+
+  // Static files come from dist/client only. dist/server holds the build's
+  // copy of the local secrets and must never be served as a file.
+  test("doesn't serve the server half of the build", async ({ request }) => {
+    for (const path of ["/server/.dev.vars", "/server/wrangler.json"]) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).not.toBe(200);
+      expect(await response.text(), path).not.toContain("SESSION_SECRET");
+    }
+  });
+
   test("ships no JavaScript", async ({ page }) => {
     const scriptRequests: string[] = [];
     page.on("request", (request) => {
