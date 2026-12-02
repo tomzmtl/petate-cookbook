@@ -3,6 +3,22 @@ import { verifySession } from "./session";
 
 const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+// Defaults for every response that goes through the Worker. A page that sets
+// one of these itself keeps its own value.
+// - The policy allows nothing from other sites and no inline script. Styles
+//   may be inline because Astro inlines the CSS. The first React island will
+//   need Astro's `security.csp` (hashes) instead of loosening this by hand.
+// - Referrer-Policy must not be "no-referrer": browsers would then send
+//   `Origin: null` on the sign-in form post, and the Origin check below would
+//   refuse it.
+const SECURITY_HEADERS = {
+  "Content-Security-Policy":
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "same-origin",
+};
+
 /**
  * The access rules applied to every request, before the page runs:
  * 1. A state-changing request must come from this site (`Origin` matches),
@@ -10,9 +26,20 @@ const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
  * 2. Public routes are served.
  * 3. Private routes need a valid session: otherwise a page redirects to
  *    /connexion?next=<path>, and an API route answers 401.
+ * Every response, refusals included, gets the security headers.
  * The secret and the time are parameters so this is testable as is.
  */
 export async function protect(
+  request: Request,
+  secret: string,
+  now: number,
+  next: () => Promise<Response>,
+): Promise<Response> {
+  const response = await decide(request, secret, now, next);
+  return withDefaultHeaders(response, SECURITY_HEADERS);
+}
+
+async function decide(
   request: Request,
   secret: string,
   now: number,
@@ -32,9 +59,7 @@ export async function protect(
   if (await verifySession(request.headers.get("Cookie"), secret, now)) {
     // Keep private pages out of caches and the back/forward history, so
     // they can't be seen again after signing out on a shared device.
-    // Copied because some responses (e.g. Response.redirect) have immutable headers.
-    const page = await next();
-    const response = new Response(page.body, page);
+    const response = withDefaultHeaders(await next(), {});
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
@@ -47,6 +72,22 @@ export async function protect(
       ? signInUrl(url.pathname + url.search)
       : "/connexion";
   return new Response(null, { status: 302, headers: { Location: location } });
+}
+
+/**
+ * A copy of the response with each header set unless it's already there.
+ * A copy, because some responses (e.g. Response.redirect) have immutable
+ * headers.
+ */
+function withDefaultHeaders(
+  response: Response,
+  defaults: Record<string, string>,
+): Response {
+  const copy = new Response(response.body, response);
+  for (const [name, value] of Object.entries(defaults)) {
+    if (!copy.headers.has(name)) copy.headers.set(name, value);
+  }
+  return copy;
 }
 
 function signInUrl(path: string): string {

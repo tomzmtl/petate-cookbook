@@ -198,3 +198,58 @@ describe("state-changing requests", () => {
     expect(response.status).toBe(200);
   });
 });
+
+describe("security headers", () => {
+  const cases: [string, () => Promise<Request>][] = [
+    ["a public page", async () => get("/")],
+    [
+      "a private page",
+      async () => get("/liste", { Cookie: await sessionCookie() }),
+    ],
+    ["a redirect to sign-in", async () => get("/liste")],
+    ["a 401", async () => get("/api/x")],
+    [
+      "a 403",
+      async () => post("/connexion", { Origin: "https://evil.example" }),
+    ],
+  ];
+
+  it.each(cases)("are set on %s", async (_, makeRequest) => {
+    const response = await protect(await makeRequest(), SECRET, NOW, page);
+
+    const csp = response.headers.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("form-action 'self'");
+    expect(csp).toContain("base-uri 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    // Not "no-referrer": browsers would then send `Origin: null` on the
+    // sign-in form post, and the Origin check would refuse it.
+    expect(response.headers.get("Referrer-Policy")).toBe("same-origin");
+  });
+
+  it("doesn't allow scripts from anywhere but the site", async () => {
+    const response = await protect(get("/"), SECRET, NOW, page);
+
+    const csp = response.headers.get("Content-Security-Policy") ?? "";
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(csp).not.toContain("'unsafe-eval'");
+    expect(csp).not.toContain("*");
+  });
+
+  it("keeps a policy that the page set itself", async () => {
+    const ownPolicy = async () =>
+      new Response("page", {
+        headers: { "Content-Security-Policy": "default-src 'none'" },
+      });
+
+    const response = await protect(get("/"), SECRET, NOW, ownPolicy);
+
+    expect(response.headers.get("Content-Security-Policy")).toBe(
+      "default-src 'none'",
+    );
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+  });
+});

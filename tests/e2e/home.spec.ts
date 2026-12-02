@@ -16,6 +16,28 @@ test.describe("page d'accueil", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   });
 
+  test("is protected by security headers, and still styled", async ({
+    page,
+  }) => {
+    const cspErrors: string[] = [];
+    page.on("console", (message) => {
+      if (/content security policy/i.test(message.text())) {
+        cspErrors.push(message.text());
+      }
+    });
+
+    const response = await page.goto("/");
+
+    const headers = response!.headers();
+    expect(headers["content-security-policy"]).toContain("default-src 'self'");
+    expect(headers["x-frame-options"]).toBe("DENY");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("same-origin");
+    // The inlined stylesheet must survive the policy: body padding is 1rem.
+    await expect(page.locator("body")).toHaveCSS("padding-top", "16px");
+    expect(cspErrors).toEqual([]);
+  });
+
   test("ships no JavaScript", async ({ page }) => {
     const scriptRequests: string[] = [];
     page.on("request", (request) => {
