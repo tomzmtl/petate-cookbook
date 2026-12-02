@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { classifyRoute, safeNextPath } from "../../src/lib/server/auth/routes";
+import {
+  classifyRoute,
+  type RouteKind,
+  safeNextPath,
+} from "../../src/lib/server/auth/routes";
 
 describe("classifyRoute", () => {
   it.each([
@@ -77,4 +81,56 @@ describe("safeNextPath", () => {
   ])("falls back to /liste for %s", (_, next) => {
     expect(safeNextPath(next)).toBe("/liste");
   });
+});
+
+// Every page must be listed here with the access it's meant to have. A new
+// page fails this test until someone decides, on purpose, whether it's public.
+describe("every page in src/pages", () => {
+  const EXPECTED: Record<string, RouteKind> = {
+    "/": "public",
+    "/connexion": "public",
+    "/deconnexion": "private-page",
+    "/liste": "private-page",
+  };
+
+  // Lazy glob: only the file names are used, the pages are never loaded.
+  const pageFiles = Object.keys(
+    import.meta.glob("../../src/pages/**/*.{astro,ts,js,md,mdx}"),
+  );
+  const routes = pageFiles.map((file) => {
+    const route = file
+      .replace("../../src/pages", "")
+      .replace(/\.(astro|ts|js|md|mdx)$/, "")
+      .replace(/\/index$/, "");
+    return route === "" ? "/" : route;
+  });
+
+  it("finds the pages", () => {
+    expect(routes.length).toBeGreaterThan(0);
+  });
+
+  it("has a deliberate classification for each page", () => {
+    const unclassified = routes.filter((route) => !(route in EXPECTED));
+
+    expect(
+      unclassified,
+      "add these routes to EXPECTED, deciding whether each is public",
+    ).toEqual([]);
+  });
+
+  it("lists no page that no longer exists", () => {
+    const stale = Object.keys(EXPECTED).filter((r) => !routes.includes(r));
+
+    expect(stale).toEqual([]);
+  });
+
+  it.each(Object.entries(EXPECTED))(
+    "classifies %s as %s",
+    (route, expected) => {
+      // A dynamic segment like [slug] stands for any value.
+      const example = route.replace(/\[[^\]]+\]/g, "exemple");
+
+      expect(classifyRoute(example)).toBe(expected);
+    },
+  );
 });
