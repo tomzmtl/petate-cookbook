@@ -25,6 +25,10 @@ npm-debug.log*
 # macOS
 .DS_Store
 
+# private project docs (kept locally, not published)
+/CLAUDE.md
+/spec/
+
 # claude code personal settings
 .claude/settings.local.json
 settings.local.json
