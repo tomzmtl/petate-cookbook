@@ -7,6 +7,7 @@ describe("classifyRoute", () => {
     "/connexion",
     "/connexion/",
     "/recettes/tarte-aux-pommes",
+    "/recettes/tarte-aux-pommes/",
     "/_astro/client.2n-DNJQV.js",
     "/favicon.svg",
     "/favicon.ico",
@@ -14,12 +15,18 @@ describe("classifyRoute", () => {
     expect(classifyRoute(path)).toBe("public");
   });
 
-  it.each(["/liste", "/liste/", "/deconnexion", "/recettes", "/Connexion"])(
-    "treats %s as a private page",
-    (path) => {
-      expect(classifyRoute(path)).toBe("private-page");
-    },
-  );
+  it.each([
+    "/liste",
+    "/liste/",
+    "/deconnexion",
+    "/recettes",
+    "/recettes/",
+    "/_astro",
+    "/_astro/",
+    "/Connexion",
+  ])("treats %s as a private page", (path) => {
+    expect(classifyRoute(path)).toBe("private-page");
+  });
 
   it("treats an unknown path as private", () => {
     expect(classifyRoute("/une-page-oubliee")).toBe("private-page");
@@ -44,6 +51,8 @@ describe("safeNextPath", () => {
     ["/liste", "/liste"],
     ["/liste?tri=rayon", "/liste?tri=rayon"],
     ["/recettes/tarte#etapes", "/recettes/tarte"],
+    ["/./liste", "/liste"],
+    ["/recettes/../liste", "/liste"],
   ])("keeps the same-site path %s", (next, expected) => {
     expect(safeNextPath(next)).toBe(expected);
   });
@@ -59,6 +68,12 @@ describe("safeNextPath", () => {
     ["a tab inside the slashes", "/\t/evil.example/piege"],
     ["a javascript: URL", "javascript:alert(1)"],
     ["a relative path without a slash", "piege"],
+    // The URL parser removes dot segments, which can leave a leading "//".
+    ["a dot segment before //", "/.//evil.example/piege"],
+    ["a double-dot segment before //", "/..//evil.example/piege"],
+    ["an encoded dot segment before //", "/%2e//evil.example/piege"],
+    ["a dot segment after a real path", "/liste/..//evil.example/piege"],
+    ["a dot segment before ///", "/.///evil.example/piege"],
   ])("falls back to /liste for %s", (_, next) => {
     expect(safeNextPath(next)).toBe("/liste");
   });

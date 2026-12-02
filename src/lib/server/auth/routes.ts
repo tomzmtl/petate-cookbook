@@ -19,7 +19,8 @@ export function classifyRoute(pathname: string): RouteKind {
       : pathname;
   if (path === "/api" || path.startsWith("/api/")) return "private-api";
   if (PUBLIC_PATHS.has(path)) return "public";
-  if (PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+  // On `path`, not `pathname`: "/recettes/" must be classified like "/recettes".
+  if (PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     return "public";
   }
   return "private-page";
@@ -45,5 +46,8 @@ export function safeNextPath(next: string | null): string {
   // The URL parser drops tabs and newlines, so "/\t/evil" becomes "//evil";
   // checking the parsed origin catches that.
   if (url.origin !== base) return DEFAULT_NEXT;
-  return url.pathname + url.search;
+  // It also removes dot segments, so "/.//evil" becomes the path "//evil",
+  // which a browser would read as another site.
+  const path = url.pathname + url.search;
+  return path.startsWith("//") ? DEFAULT_NEXT : path;
 }
