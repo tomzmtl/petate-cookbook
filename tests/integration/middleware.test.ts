@@ -174,25 +174,23 @@ describe("requests other than GET, HEAD and OPTIONS", () => {
     },
   );
 
-  // Any token is a valid method, and the fetch spec upper-cases the standard
-  // names but not PATCH (workerd does upper-case it). Only a list of safe
-  // methods can't be sidestepped.
-  it.each(["patch", "PURGE"])(
-    "rejects a cross-site %s too (not a standard upper-case method)",
-    async (method) => {
-      const request = new Request(SITE + "/deconnexion", {
-        method,
-        headers: {
-          Origin: "https://evil.example",
-          Cookie: await sessionCookie(),
-        },
-      });
+  // Any token is a valid method, so only a list of safe methods can't be
+  // sidestepped: PURGE got through the old list of unsafe ones. The fetch
+  // spec doesn't upper-case "patch"; workerd does, so that case only guards
+  // against the runtime changing.
+  it.each(["PURGE", "patch"])("rejects a cross-site %s too", async (method) => {
+    const request = new Request(SITE + "/deconnexion", {
+      method,
+      headers: {
+        Origin: "https://evil.example",
+        Cookie: await sessionCookie(),
+      },
+    });
 
-      const response = await protect(request, SECRET, NOW, page);
+    const response = await protect(request, SECRET, NOW, page);
 
-      expect(response.status).toBe(403);
-    },
-  );
+    expect(response.status).toBe(403);
+  });
 
   it.each(["HEAD", "OPTIONS"])(
     "lets a cross-site %s through to a public page",

@@ -21,12 +21,13 @@ const PASSPHRASE = "sel poivre thym laurier romarin";
 const OTHER_LINES = "SESSION_SECRET='made-up-session-secret'\nOTHER='1'\n";
 const HASH_PATTERN = /pbkdf2\$\d+\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+/;
 
+let root: string;
 let repo: string;
 let npxLog: string;
 let fakeBin: string;
 
 beforeEach(() => {
-  const root = mkdtempSync(join(tmpdir(), "set-password-"));
+  root = mkdtempSync(join(tmpdir(), "set-password-"));
   repo = join(root, "repo");
   npxLog = join(root, "npx-log");
   fakeBin = join(root, "bin");
@@ -39,12 +40,32 @@ beforeEach(() => {
     '#!/bin/sh\nprintf \'%s\\n\' "$*" > "$NPX_LOG/args"\ncat > "$NPX_LOG/stdin"\n',
     { mode: 0o755 },
   );
-  execFileSync("git", ["init", "-q"], { cwd: repo });
+  execFileSync("git", ["init", "-q"], { cwd: repo, env: isolatedEnv() });
 });
 
 afterEach(() => {
-  rmSync(join(repo, ".."), { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true });
 });
+
+/**
+ * The environment every child process runs with. The fake `npx` comes first
+ * on PATH. In case it couldn't run and the real one were found instead, the
+ * made-up API token and the temp HOME keep the owner's Cloudflare login out
+ * of reach. Git ignores the machine's own config, so a global ignore file
+ * can't hide a missing .gitignore entry.
+ */
+function isolatedEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    PATH: fakeBin + delimiter + process.env.PATH,
+    NPX_LOG: npxLog,
+    CLOUDFLARE_API_TOKEN: "made-up-not-a-real-token",
+    HOME: root,
+    XDG_CONFIG_HOME: join(root, ".config"),
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+  };
+}
 
 function gitignoreDevVars() {
   writeFileSync(join(repo, ".gitignore"), ".dev.vars\n");
@@ -59,11 +80,7 @@ function runScript(args: string[], input = "") {
     cwd: repo,
     input,
     encoding: "utf8",
-    env: {
-      ...process.env,
-      PATH: fakeBin + delimiter + process.env.PATH,
-      NPX_LOG: npxLog,
-    },
+    env: isolatedEnv(),
   });
   return { ...result, output: result.stdout + result.stderr };
 }
@@ -182,7 +199,10 @@ describe("set-password refusals write nothing", () => {
 });
 
 describe("set-password --generate", () => {
-  /** Starts the script, answers the confirmation with `answer(shown)`. */
+  /**
+   * Starts the script and answers the confirmation with `answer(shown)`.
+   * Gives up after 4 s, so a changed prompt fails with the output so far.
+   */
   function runGenerate(answer: (shown: string) => string) {
     return new Promise<{
       status: number | null;
@@ -191,9 +211,14 @@ describe("set-password --generate", () => {
     }>((done) => {
       const child = spawn(process.execPath, [SCRIPT, "--local", "--generate"], {
         cwd: repo,
+        env: isolatedEnv(),
       });
       let output = "";
       let shown = "";
+      const timer = setTimeout(() => {
+        output += "\n[test: no passphrase prompt after 4 s]";
+        child.kill();
+      }, 4000);
       const collect = (chunk: Buffer) => {
         output += chunk.toString();
         const match = output.match(/only this once\):\n\n {4}(.+)\n/);
@@ -204,7 +229,10 @@ describe("set-password --generate", () => {
       };
       child.stdout.on("data", collect);
       child.stderr.on("data", collect);
-      child.on("close", (status) => done({ status, output, shown }));
+      child.on("close", (status) => {
+        clearTimeout(timer);
+        done({ status, output, shown });
+      });
     });
   }
 
