@@ -1,5 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { E2E_PASSPHRASE } from "./test-secrets";
+import {
+  createSessionCookie,
+  sessionSigningSecret,
+} from "../../src/lib/server/auth/session";
+import {
+  E2E_PASSPHRASE,
+  E2E_PASSWORD_HASH,
+  E2E_SESSION_SECRET,
+} from "./test-secrets";
+
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+const ONE_YEAR_MS = 365 * ONE_DAY_MS;
 
 test.describe("connexion", () => {
   test("a wrong passphrase shows the error", async ({ page }) => {
@@ -33,6 +44,40 @@ test.describe("connexion", () => {
 
     await page.goto("/liste");
     await expect(page).toHaveURL("/connexion?next=/liste");
+  });
+
+  test("after signing in, goes back to the page asked for, query included", async ({
+    page,
+  }) => {
+    await page.goto("/liste?vue=test");
+    await expect(page).toHaveURL(/\/connexion\?next=/);
+
+    await page.getByLabel("Mot de passe").fill(E2E_PASSPHRASE);
+    await page.getByRole("button", { name: "Se connecter" }).click();
+
+    await expect(page).toHaveURL("/liste?vue=test");
+  });
+
+  test("an expired session cookie is refused", async ({ request, baseURL }) => {
+    // Signed with the e2e server's made-up secrets, so only the date differs.
+    const secret = sessionSigningSecret(E2E_SESSION_SECRET, E2E_PASSWORD_HASH);
+    const cookieFor = async (now: number) =>
+      (await createSessionCookie(secret, new URL(baseURL!), now)).split(";")[0];
+    const fresh = await cookieFor(Date.now());
+    const expired = await cookieFor(Date.now() - ONE_YEAR_MS - ONE_DAY_MS);
+
+    const accepted = await request.get("/liste", {
+      headers: { Cookie: fresh },
+      maxRedirects: 0,
+    });
+    const refused = await request.get("/liste", {
+      headers: { Cookie: expired },
+      maxRedirects: 0,
+    });
+
+    expect(accepted.status()).toBe(200);
+    expect(refused.status()).toBe(302);
+    expect(refused.headers()["location"]).toBe("/connexion?next=/liste");
   });
 
   test("a malformed sign-in request is refused, not crashed on", async ({
