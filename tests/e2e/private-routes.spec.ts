@@ -24,9 +24,22 @@ test.describe("routes privées (déconnecté)", () => {
     expect(response.status()).toBe(401);
   });
 
-  test("a cross-site POST is refused with 403", async ({ request }) => {
+  // Astro's own origin check only covers form content types, so these use a
+  // JSON body and a PUT: only our check in guard.ts refuses them.
+  test("a cross-site JSON POST is refused with 403", async ({ request }) => {
     const response = await request.post("/", {
       headers: { Origin: "https://evil.example" },
+      data: { item: "test" },
+      maxRedirects: 0,
+    });
+
+    expect(response.status()).toBe(403);
+  });
+
+  test("a cross-site PUT is refused with 403", async ({ request }) => {
+    const response = await request.put("/", {
+      headers: { Origin: "https://evil.example" },
+      data: { item: "test" },
       maxRedirects: 0,
     });
 

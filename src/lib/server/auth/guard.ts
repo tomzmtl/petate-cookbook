@@ -1,7 +1,10 @@
 import { classifyRoute } from "./routes";
 import { verifySession } from "./session";
 
-const STATE_CHANGING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+// Every other method must come from this site. A list of safe methods rather
+// than unsafe ones: any token is a valid method, so a list of unsafe ones
+// would miss a made-up or oddly cased one.
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 // Defaults for every response that goes through the Worker. A page that sets
 // one of these itself keeps its own value.
@@ -21,8 +24,9 @@ const SECURITY_HEADERS = {
 
 /**
  * The access rules applied to every request, before the page runs:
- * 1. A state-changing request must come from this site (`Origin` matches),
- *    otherwise 403. This blocks cross-site form posts, sign-in included.
+ * 1. Any request other than GET, HEAD or OPTIONS must come from this site
+ *    (`Origin` matches), otherwise 403. This blocks cross-site form posts,
+ *    sign-in included.
  * 2. Public routes are served.
  * 3. Private routes need a valid session: otherwise a page redirects to
  *    /connexion?next=<path>, and an API route answers 401.
@@ -48,7 +52,7 @@ async function decide(
   const url = new URL(request.url);
 
   if (
-    STATE_CHANGING.has(request.method) &&
+    !SAFE_METHODS.has(request.method) &&
     request.headers.get("Origin") !== url.origin
   ) {
     return new Response("Forbidden", { status: 403 });
