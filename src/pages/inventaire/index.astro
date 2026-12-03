@@ -1,9 +1,10 @@
 ---
 // Private (signed in only): not on the public allowlist in
 // src/lib/server/auth/routes.ts. The product catalog, shown as "Inventaire".
-// Zero JS for now: one GET form searches (?q=), and its "Créer « … »" button
-// posts the same field back here. Every row is always rendered, the ones that
-// don't match get `hidden`, so a filter can widen again without a reload.
+// One GET form searches (?q=), and its "Créer « … »" button posts the same
+// field back here. Every row is always rendered and the ones that don't match
+// get `hidden`; src/scripts/catalog-filter.ts re-applies the same rules on
+// each keystroke, and without JavaScript, Enter still searches.
 import { env } from "cloudflare:workers";
 import Base from "../../layouts/Base.astro";
 import {
@@ -94,7 +95,11 @@ const offerCreate = canCreate(
     ) : (
       <ul class="products">
         {rows.map((product) => (
-          <li hidden={!product.shown}>
+          <li
+            hidden={!product.shown}
+            data-name={product.name}
+            data-variants={JSON.stringify(product.variants.map((v) => v.name))}
+          >
             <a href={`/inventaire/${product.id}`}>
               <span class="name">{product.name}</span>
               {product.variants.length > 0 && (
@@ -112,6 +117,10 @@ const offerCreate = canCreate(
     </p>
   </main>
 </Base>
+
+<script>
+  import "../../scripts/catalog-filter";
+</script>
 
 <style>
   main {

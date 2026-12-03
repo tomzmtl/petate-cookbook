@@ -19,4 +19,14 @@ export default defineConfig({
     }),
   }),
   integrations: [react()],
+  vite: {
+    build: {
+      // Never inline a script: the CSP in src/lib/server/auth/guard.ts
+      // forbids inline script, and Astro inlines small ones (under 4 KB)
+      // by default, which the browser then silently refuses to run.
+      // Anything else keeps Vite's default limit.
+      assetsInlineLimit: (filePath) =>
+        filePath.endsWith(".js") ? false : undefined,
+    },
+  },
 });
