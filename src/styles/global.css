@@ -17,6 +17,9 @@
 }
 
 body {
+  /* A name typed as one long word (a pasted reference, say) breaks rather
+     than pushing the page sideways on a phone. Only words that can't fit. */
+  overflow-wrap: anywhere;
   margin: 0;
   padding: var(--space);
 }
