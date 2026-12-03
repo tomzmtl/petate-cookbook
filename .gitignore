@@ -31,6 +31,9 @@ npm-debug.log*
 /tasks/
 /.claude/skills/
 
+# claude code agent worktrees (copies of the repo, never commit)
+/.claude/worktrees/
+
 # claude code personal settings
 .claude/settings.local.json
 settings.local.json
