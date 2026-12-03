@@ -101,6 +101,14 @@ describe("addVariant", () => {
     ).toBe("Pâte");
   });
 
+  it("numbers each product's variants from 0", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
+    const raisins = await given("Raisins", ["secs", "frais"]);
+
+    expect(await positions(olives.id)).toEqual([0, 1, 2]);
+    expect(await positions(raisins.id)).toEqual([0, 1]);
+  });
+
   it("allows the same variant name on two products", async () => {
     await given("Olives", ["noires"]);
     const raisins = await given("Raisins");
@@ -156,6 +164,27 @@ describe("renameVariant", () => {
     );
 
     expect(result).toEqual({ ok: true });
+  });
+
+  // Pressing Enter in an unchanged variant field sends a rename to the same
+  // name: the default button of each variant's form is Renommer.
+  it.each([
+    ["vertes", "vertes"],
+    ["vertes", "Vertes"],
+    ["épaisse", "ÉPAISSE"],
+  ])("lets %j be renamed %j, not a duplicate of itself", async (from, to) => {
+    const product = await given("Produit", [from, "autre"]);
+
+    const result = await renameVariant(
+      env.DB,
+      product.id,
+      product.variants[0].id,
+      to,
+      LATER,
+    );
+
+    expect(result).toEqual({ ok: true });
+    expect(await variantNames(product.id)).toEqual([to, "autre"]);
   });
 
   it("refuses another variant's name on the same product", async () => {
@@ -218,6 +247,16 @@ describe("deleteVariant", () => {
     expect(await positions(olives.id)).toEqual([0, 1, 2]);
   });
 
+  it("leaves other products' numbering alone", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
+    const raisins = await given("Raisins", ["secs", "frais"]);
+
+    await deleteVariant(env.DB, olives.id, olives.variants[0].id);
+
+    expect(await positions(olives.id)).toEqual([0, 1]);
+    expect(await positions(raisins.id)).toEqual([0, 1]);
+  });
+
   it("puts a variant added after a deletion last", async () => {
     const olives = await given("Olives", ["vertes", "noires"]);
     await deleteVariant(env.DB, olives.id, olives.variants[0].id);
@@ -270,8 +309,18 @@ describe("moveVariant", () => {
   it("leaves the first variant in place when moved up, and the last when moved down", async () => {
     const olives = await given("Olives", ["vertes", "noires"]);
 
-    await moveVariant(env.DB, olives.id, olives.variants[0].id, "up", LATER);
-    await moveVariant(env.DB, olives.id, olives.variants[1].id, "down", LATER);
+    expect(
+      await moveVariant(env.DB, olives.id, olives.variants[0].id, "up", LATER),
+    ).toEqual({ ok: true });
+    expect(
+      await moveVariant(
+        env.DB,
+        olives.id,
+        olives.variants[1].id,
+        "down",
+        LATER,
+      ),
+    ).toEqual({ ok: true });
 
     expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
     expect(await positions(olives.id)).toEqual([0, 1]);
@@ -304,12 +353,38 @@ describe("moveVariant", () => {
     expect((await variantNames(olives.id)).slice(0, 2)).toEqual(["b", "a"]);
   });
 
-  it("only touches the product's own variants", async () => {
-    const olives = await given("Olives", ["vertes", "noires"]);
+  it("moves within the product only, when every product has the same numbering", async () => {
+    const products = [
+      await given("Olives", ["vertes", "noires"]),
+      await given("Raisins", ["secs", "frais"]),
+      await given("Tomates", ["cerises", "séchées"]),
+    ];
+
+    for (const product of products) {
+      await moveVariant(
+        env.DB,
+        product.id,
+        product.variants[1].id,
+        "up",
+        LATER,
+      );
+    }
+
+    expect(await variantNames(products[0].id)).toEqual(["noires", "vertes"]);
+    expect(await variantNames(products[1].id)).toEqual(["frais", "secs"]);
+    expect(await variantNames(products[2].id)).toEqual(["séchées", "cerises"]);
+    for (const product of products) {
+      expect(await positions(product.id)).toEqual([0, 1]);
+    }
+  });
+
+  it("leaves other products' numbering alone", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
     const raisins = await given("Raisins", ["secs", "frais"]);
 
-    await moveVariant(env.DB, olives.id, olives.variants[1].id, "up", LATER);
+    await moveVariant(env.DB, olives.id, olives.variants[2].id, "up", LATER);
 
+    expect(await positions(raisins.id)).toEqual([0, 1]);
     expect(await variantNames(raisins.id)).toEqual(["secs", "frais"]);
   });
 
