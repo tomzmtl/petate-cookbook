@@ -49,9 +49,9 @@ export async function handleInventoryPost(
  * A product page's posts: "rename" (field `name`), "delete", and for its
  * variants "add-variant" (field `variant`), "rename-variant",
  * "delete-variant", "variant-up" and "variant-down" (fields `variant-id`,
- * `variant-name`). All go back with
- * the list's search (?q=) kept, so the list looks as it was left. A variant
- * that's gone meanwhile (another tab) is ignored: the page just reloads.
+ * `variant-name`). All go back with the list's search (?q=) kept, so the
+ * list looks as it was left. A variant that's gone meanwhile (another tab)
+ * is ignored: the page just reloads.
  */
 export async function handleProductPost(
   request: Request,

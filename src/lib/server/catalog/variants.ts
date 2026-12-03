@@ -9,7 +9,8 @@ import {
   uniqueKey,
   validateName,
 } from "../../normalize";
-import { isUniqueViolation, type Variant } from "./products";
+import { isUniqueViolation } from "../db/errors";
+import type { Variant } from "./products";
 
 type NotFound = { ok: false; reason: "not-found" };
 type Invalid = { ok: false; reason: NameProblem };

@@ -5,6 +5,7 @@ import {
   uniqueKey,
   validateName,
 } from "../../normalize";
+import { isUniqueViolation } from "../db/errors";
 import { keyBetween } from "./positions";
 
 export interface Variant {
@@ -305,8 +306,4 @@ async function findClash(
         )
         .bind(nameKey(name), exceptId, exact);
   return query.first<{ id: string; name: string }>();
-}
-
-export function isUniqueViolation(error: unknown): boolean {
-  return error instanceof Error && error.message.includes("UNIQUE constraint");
 }
