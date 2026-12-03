@@ -87,6 +87,20 @@ describe("addVariant", () => {
     expect((await addVariant(env.DB, olives.id, "Pâté", NOW)).ok).toBe(true);
   });
 
+  it("reports the first clashing variant by spelling, as for products", async () => {
+    // "pate" clashes with both; neither is spelled the same, so the first by
+    // unique key is reported ("pâte" before "pâté"), not the first in order.
+    const pates = await given("Pâtes", ["Pâté", "Pâte"]);
+
+    const result = await addVariant(env.DB, pates.id, "pate", NOW);
+
+    expect(
+      result.ok === false &&
+        result.reason === "duplicate" &&
+        result.existing.name,
+    ).toBe("Pâte");
+  });
+
   it("allows the same variant name on two products", async () => {
     await given("Olives", ["noires"]);
     const raisins = await given("Raisins");

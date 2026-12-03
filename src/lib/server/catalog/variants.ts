@@ -216,10 +216,15 @@ async function variantsOf(
   }));
 }
 
-/** The variant a name would duplicate: the same spelling first, if any. */
+/**
+ * The variant a name would duplicate, if any: the same spelling first, then
+ * the first by unique key, the same rule as for products (findClash there).
+ */
 function findClash(variants: Variant[], name: string): Variant | undefined {
+  const key = uniqueKey(name);
   const clashes = variants.filter((v) => namesClash(name, v.name));
-  return (
-    clashes.find((v) => uniqueKey(v.name) === uniqueKey(name)) ?? clashes[0]
-  );
+  const sameSpelling = clashes.find((v) => uniqueKey(v.name) === key);
+  const byKey = (a: Variant, b: Variant) =>
+    uniqueKey(a.name) < uniqueKey(b.name) ? -1 : 1;
+  return sameSpelling ?? clashes.sort(byKey)[0];
 }
