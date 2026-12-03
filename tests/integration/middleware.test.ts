@@ -214,6 +214,24 @@ describe("requests other than GET, HEAD and OPTIONS", () => {
     expect(response.status).toBe(403);
   });
 
+  // The whole origin must match, not just the host: SITE is
+  // https://recettes.example.
+  it.each([
+    ["the same host over http", "http://recettes.example"],
+    ["the same host on another port", "https://recettes.example:8443"],
+    ["a subdomain of the site", "https://evil.recettes.example"],
+    ["an opaque origin (sandboxed frame, file://)", "null"],
+  ])("rejects a POST from %s", async (_, origin) => {
+    const request = post("/deconnexion", {
+      Origin: origin,
+      Cookie: await sessionCookie(),
+    });
+
+    const response = await protect(request, SECRET, NOW, page);
+
+    expect(response.status).toBe(403);
+  });
+
   it("rejects a cross-site POST to the public sign-in page", async () => {
     const request = post("/connexion", { Origin: "https://evil.example" });
 

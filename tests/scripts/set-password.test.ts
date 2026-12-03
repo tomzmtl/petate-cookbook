@@ -159,19 +159,46 @@ describe("set-password --remote", () => {
     expect(result.output).not.toMatch(HASH_PATTERN);
     expect(existsSync(devVarsPath())).toBe(false);
   });
+
+  it("fails when Wrangler fails, instead of saying the secret was sent", () => {
+    writeFileSync(
+      join(fakeBin, "npx"),
+      '#!/bin/sh\ncat > /dev/null\necho "made-up wrangler failure" >&2\nexit 1\n',
+    );
+
+    const result = runScript(["--remote"], `${PASSPHRASE}\n${PASSPHRASE}\n`);
+
+    expect(result.status).not.toBe(0);
+    expect(result.output).toContain("made-up wrangler failure");
+    expect(result.output).not.toContain("sent to Wrangler");
+    expect(result.output).not.toContain("signed out");
+    expect(result.output).not.toMatch(HASH_PATTERN);
+  });
 });
 
 describe("set-password refusals write nothing", () => {
   it.each([
     [
-      "the two entries differ",
+      "the two entries differ (--local)",
       ["--local"],
       `${PASSPHRASE}\nsel poivre thym laurier sauge\n`,
       "don't match",
     ],
     [
-      "the passphrase is weak",
+      "the two entries differ (--remote)",
+      ["--remote"],
+      `${PASSPHRASE}\nsel poivre thym laurier sauge\n`,
+      "don't match",
+    ],
+    [
+      "the passphrase is weak (--local)",
       ["--local"],
+      "trop court\ntrop court\n",
+      "Too weak",
+    ],
+    [
+      "the passphrase is weak (--remote)",
+      ["--remote"],
       "trop court\ntrop court\n",
       "Too weak",
     ],

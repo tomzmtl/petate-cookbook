@@ -5,8 +5,10 @@ import { describe, expect, it } from "vitest";
 // run the checks and every test first, then build for real (the e2e run
 // builds with made-up secrets, so the real build has to come after it), then
 // check the static files of that real build, and only then publish.
-const deploy: string = JSON.parse(readFileSync("package.json", "utf8")).scripts
-  .deploy;
+const scripts: Record<string, string> = JSON.parse(
+  readFileSync("package.json", "utf8"),
+).scripts;
+const deploy = scripts.deploy;
 const steps = deploy.split("&&").map((step) => step.trim());
 
 function position(step: string) {
@@ -35,5 +37,11 @@ describe("npm run deploy", () => {
     const check = position("node scripts/check-public-assets.mjs");
     expect(check).toBeGreaterThan(position("astro build"));
     expect(check).toBe(steps.length - 2);
+  });
+
+  // The chain runs `npm test`, so narrowing that script (a --project or a
+  // file filter) would quietly drop tests from the gate.
+  it("runs every Vitest project through npm test", () => {
+    expect(scripts.test).toBe("vitest run");
   });
 });
