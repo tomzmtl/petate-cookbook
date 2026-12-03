@@ -484,6 +484,10 @@ describe("moveProduct", () => {
     ["no neighbour at all", () => ({ after: null, before: null })],
     ["an unknown neighbour", () => ({ after: "inconnu", before: null })],
     [
+      "the same product on both sides",
+      (ids: Record<string, string>) => ({ after: ids.A, before: ids.A }),
+    ],
+    [
       "neighbours in the wrong order",
       (ids: Record<string, string>) => ({ after: ids.B, before: ids.A }),
     ],

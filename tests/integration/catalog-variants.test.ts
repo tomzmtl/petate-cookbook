@@ -309,3 +309,66 @@ describe("moveVariant", () => {
     expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
   });
 });
+
+// Another request adds "Kalamata" between our duplicate check and our write.
+// The real D1, wrapped so that the rival's insert lands right after the
+// first batch (the read the duplicate check is based on): the UNIQUE
+// constraint then refuses our write, and the retry must report the rival.
+describe("a name taken by another request meanwhile", () => {
+  function racingDb(productId: string): D1Database {
+    let raced = false;
+    return new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            const results = await target.batch(statements);
+            if (!raced) {
+              raced = true;
+              await target
+                .prepare(
+                  `INSERT INTO product_variants
+                     (id, product_id, name, unique_key, name_key, position, created_at, updated_at)
+                   VALUES ('rival', ?, 'Kalamata', 'kalamata', 'kalamata', 99, 0, 0)`,
+                )
+                .bind(productId)
+                .run();
+            }
+            return results;
+          };
+        }
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+
+  it("is reported as a duplicate when adding, not as an error", async () => {
+    const olives = await given("Olives");
+
+    expect(
+      await addVariant(racingDb(olives.id), olives.id, "kalamata", NOW),
+    ).toEqual({
+      ok: false,
+      reason: "duplicate",
+      existing: { id: "rival", name: "Kalamata" },
+    });
+  });
+
+  it("is reported as a duplicate when renaming, not as an error", async () => {
+    const olives = await given("Olives", ["noires"]);
+
+    expect(
+      await renameVariant(
+        racingDb(olives.id),
+        olives.id,
+        olives.variants[0].id,
+        "kalamata",
+        LATER,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "duplicate",
+      existing: { id: "rival", name: "Kalamata" },
+    });
+  });
+});
