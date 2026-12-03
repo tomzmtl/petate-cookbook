@@ -189,6 +189,23 @@ describe("listProducts", () => {
     expect(names).toEqual(["Pain", "Pâte", "Pâté", "Poivre"]);
   });
 
+  it("breaks a tie in name key by the accented spelling, not by id", async () => {
+    // Ids in the opposite order, so sorting by id alone would put Pâté first.
+    const insert = env.DB.prepare(
+      `INSERT INTO products
+         (id, name, unique_key, name_key, position, created_at, updated_at)
+       VALUES (?, ?, ?, 'pate', ?, ?, ?)`,
+    );
+    await env.DB.batch([
+      insert.bind("a", "Pâté", "pâté", "a0", NOW, NOW),
+      insert.bind("z", "Pâte", "pâte", "a1", NOW, NOW),
+    ]);
+
+    const names = (await listProducts(env.DB)).map((p) => p.name);
+
+    expect(names).toEqual(["Pâte", "Pâté"]);
+  });
+
   it("includes each product's variants in their own order", async () => {
     const olives = await createProduct(env.DB, "Olives", NOW);
     const sel = await createProduct(env.DB, "Sel", NOW);
@@ -293,6 +310,20 @@ describe("renameProduct", () => {
     });
   });
 
+  // Pressing Enter in an unchanged field sends a rename to the same name.
+  it.each([
+    ["Crème", "Crème"],
+    ["Crème", "CRÈME"],
+    ["Lait", "lait"],
+  ])("lets %j be renamed %j, not a duplicate of itself", async (from, to) => {
+    const product = await given(from);
+
+    expect(await renameProduct(env.DB, product.id, to, LATER)).toEqual({
+      ok: true,
+    });
+    expect((await getProduct(env.DB, product.id))?.name).toBe(to);
+  });
+
   it("keeps the store position", async () => {
     const product = await given("Ail");
 
@@ -342,6 +373,55 @@ describe("renameProduct", () => {
       reason: "not-found",
     });
   });
+
+  it("reports a name taken by another request meanwhile as a duplicate", async () => {
+    const lait = await given("Lait");
+
+    const result = await renameProduct(racingDb(), lait.id, "Crème", LATER);
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "duplicate",
+      existing: { id: "rival", name: "Crème" },
+    });
+    expect((await getProduct(env.DB, lait.id))?.name).toBe("Lait");
+  });
+
+  // The real D1, wrapped so that another request inserts "Crème" between our
+  // duplicate check and our UPDATE: the UNIQUE constraint then refuses our
+  // write, and the retry must report the rival.
+  function racingDb(): D1Database {
+    let raced = false;
+    return new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "prepare") {
+          return (sql: string) => {
+            const statement = target.prepare(sql);
+            if (raced || !sql.trimStart().startsWith("UPDATE products")) {
+              return statement;
+            }
+            raced = true;
+            return {
+              bind: (...values: unknown[]) => ({
+                run: async () => {
+                  await target
+                    .prepare(
+                      `INSERT INTO products
+                         (id, name, unique_key, name_key, position, created_at, updated_at)
+                       VALUES ('rival', 'Crème', 'crème', 'creme', 'zz', 0, 0)`,
+                    )
+                    .run();
+                  return statement.bind(...values).run();
+                },
+              }),
+            };
+          };
+        }
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
 });
 
 describe("deleteProduct", () => {
@@ -467,6 +547,23 @@ describe("moveProduct", () => {
     expect(order[3]).toBe("B");
   });
 
+  it("gives two products moved into the same slot at once each their own key", async () => {
+    // Two tabs dragging at the same moment compute the same key; the UNIQUE
+    // constraint refuses one, which retries next to the other.
+    const ids = await storeOrder("A", "B", "C", "D");
+
+    const results = await Promise.all([
+      moveProduct(env.DB, ids.C, { after: ids.A, before: ids.B }, LATER),
+      moveProduct(env.DB, ids.D, { after: ids.A, before: ids.B }, LATER),
+    ]);
+
+    expect(results).toEqual([{ ok: true }, { ok: true }]);
+    const order = await namesInStoreOrder();
+    expect(order[0]).toBe("A");
+    expect(order.slice(1, 3).sort()).toEqual(["C", "D"]);
+    expect(order[3]).toBe("B");
+  });
+
   it("reports an unknown product", async () => {
     const ids = await storeOrder("A", "B");
 
@@ -482,7 +579,9 @@ describe("moveProduct", () => {
 
   it.each([
     ["no neighbour at all", () => ({ after: null, before: null })],
-    ["an unknown neighbour", () => ({ after: "inconnu", before: null })],
+    ["an unknown `after`", () => ({ after: "inconnu", before: null })],
+    // A product deleted in another tab, say.
+    ["an unknown `before`", () => ({ after: null, before: "inconnu" })],
     [
       "the same product on both sides",
       (ids: Record<string, string>) => ({ after: ids.A, before: ids.A }),
@@ -492,8 +591,12 @@ describe("moveProduct", () => {
       (ids: Record<string, string>) => ({ after: ids.B, before: ids.A }),
     ],
     [
-      "itself as a neighbour",
+      "itself as `after`",
       (ids: Record<string, string>) => ({ after: ids.C, before: null }),
+    ],
+    [
+      "itself as `before`",
+      (ids: Record<string, string>) => ({ after: null, before: ids.C }),
     ],
   ])("refuses %s", async (_, neighbours) => {
     const ids = await storeOrder("A", "B", "C");
