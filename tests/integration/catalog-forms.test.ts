@@ -10,6 +10,7 @@ import {
   getProduct,
   listProducts,
 } from "../../src/lib/server/catalog/products";
+import { addVariant } from "../../src/lib/server/catalog/variants";
 
 const NOW = Date.UTC(2026, 11, 2, 12, 0, 0);
 const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
@@ -211,6 +212,7 @@ describe("handleProductPost", () => {
 
     expect(outcome).toEqual({
       kind: "invalid",
+      field: "name",
       message: "« Crème » existe déjà.",
       value: "creme",
       existing: { id: creme.id, name: "Crème" },
@@ -229,6 +231,7 @@ describe("handleProductPost", () => {
 
     expect(outcome).toEqual({
       kind: "invalid",
+      field: "name",
       message: "Le nom est vide.",
       value: "",
     });
@@ -290,4 +293,160 @@ describe("handleProductPost", () => {
 
     expect(outcome).toEqual({ kind: "status", status: 400 });
   });
+});
+
+describe("handleProductPost: variants", () => {
+  async function given(name: string, variants: string[] = []) {
+    const created = await createProduct(env.DB, name, NOW);
+    if (!created.ok) throw new Error(`setup: couldn't create ${name}`);
+    for (const variant of variants) {
+      await addVariant(env.DB, created.product.id, variant, NOW);
+    }
+    return (await getProduct(env.DB, created.product.id))!;
+  }
+
+  function postTo(id: string, fields: Record<string, string>, query = "") {
+    return post(fields, FORM, `/inventaire/${id}${query}`);
+  }
+
+  async function variantNames(id: string) {
+    return (await getProduct(env.DB, id))!.variants.map((v) => v.name);
+  }
+
+  it("adds a variant and comes back, keeping the list's search", async () => {
+    const olives = await given("Olives");
+
+    const outcome = await handleProductPost(
+      postTo(
+        olives.id,
+        { intent: "add-variant", variant: "kalamata" },
+        "?q=ol",
+      ),
+      env.DB,
+      olives.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "redirect",
+      location: `/inventaire/${olives.id}?q=ol`,
+    });
+    expect(await variantNames(olives.id)).toEqual(["kalamata"]);
+  });
+
+  it("refuses a duplicate variant next to the add field", async () => {
+    const olives = await given("Olives", ["vertes"]);
+
+    const outcome = await handleProductPost(
+      postTo(olives.id, { intent: "add-variant", variant: "VERTES" }),
+      env.DB,
+      olives.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "invalid",
+      field: "new-variant",
+      message: "« vertes » existe déjà.",
+      value: "VERTES",
+    });
+  });
+
+  it("answers 404 when adding to an unknown product", async () => {
+    const outcome = await handleProductPost(
+      postTo("inconnu", { intent: "add-variant", variant: "x" }),
+      env.DB,
+      "inconnu",
+      NOW,
+    );
+
+    expect(outcome).toEqual({ kind: "status", status: 404 });
+  });
+
+  it("renames a variant", async () => {
+    const olives = await given("Olives", ["vertes"]);
+
+    const outcome = await handleProductPost(
+      postTo(olives.id, {
+        intent: "rename-variant",
+        "variant-id": olives.variants[0].id,
+        "variant-name": "vertes farcies",
+      }),
+      env.DB,
+      olives.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "redirect",
+      location: `/inventaire/${olives.id}`,
+    });
+    expect(await variantNames(olives.id)).toEqual(["vertes farcies"]);
+  });
+
+  it("refuses a bad variant name next to that variant's field", async () => {
+    const olives = await given("Olives", ["vertes"]);
+    const id = olives.variants[0].id;
+
+    const outcome = await handleProductPost(
+      postTo(olives.id, {
+        intent: "rename-variant",
+        "variant-id": id,
+        "variant-name": " ",
+      }),
+      env.DB,
+      olives.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "invalid",
+      field: `variant-${id}`,
+      message: "Le nom est vide.",
+      value: " ",
+    });
+  });
+
+  it("deletes a variant", async () => {
+    const olives = await given("Olives", ["vertes", "noires"]);
+
+    const outcome = await handleProductPost(
+      postTo(olives.id, {
+        intent: "delete-variant",
+        "variant-id": olives.variants[0].id,
+      }),
+      env.DB,
+      olives.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "redirect",
+      location: `/inventaire/${olives.id}`,
+    });
+    expect(await variantNames(olives.id)).toEqual(["noires"]);
+  });
+
+  it.each(["rename-variant", "delete-variant"])(
+    "comes back without error when %s targets a variant that's gone",
+    async (intent) => {
+      const olives = await given("Olives");
+
+      const outcome = await handleProductPost(
+        postTo(olives.id, {
+          intent,
+          "variant-id": "disparue",
+          "variant-name": "x",
+        }),
+        env.DB,
+        olives.id,
+        NOW,
+      );
+
+      expect(outcome).toEqual({
+        kind: "redirect",
+        location: `/inventaire/${olives.id}`,
+      });
+    },
+  );
 });

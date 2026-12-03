@@ -1,0 +1,168 @@
+// A product's variants (Olives → vertes, noires, kalamata). Every operation
+// takes the product's id too: a variant id that belongs to another product
+// counts as not found. Positions are 0..n-1 within the product.
+import {
+  cleanName,
+  nameKey,
+  namesClash,
+  type NameProblem,
+  uniqueKey,
+  validateName,
+} from "../../normalize";
+import { isUniqueViolation, type Variant } from "./products";
+
+type NotFound = { ok: false; reason: "not-found" };
+type Invalid = { ok: false; reason: NameProblem };
+type Duplicate = { ok: false; reason: "duplicate"; existing: Variant };
+
+export type AddVariantResult =
+  { ok: true; variant: Variant } | NotFound | Invalid | Duplicate;
+export type RenameVariantResult = { ok: true } | NotFound | Invalid | Duplicate;
+
+/**
+ * Adds a variant at the end of the product's list. Refuses a name the product
+ * already has, by the same rule as product names (see namesClash): "pate"
+ * duplicates "Pâte", "Pâté" doesn't. The same name on two products is fine.
+ */
+export async function addVariant(
+  db: D1Database,
+  productId: string,
+  name: string,
+  now: number,
+): Promise<AddVariantResult> {
+  const problem = validateName(name);
+  if (problem) return { ok: false, reason: problem };
+  const cleaned = cleanName(name);
+
+  for (let attempt = 1; ; attempt++) {
+    const siblings = await variantsOf(db, productId);
+    if (!siblings) return { ok: false, reason: "not-found" };
+    const existing = findClash(siblings, cleaned);
+    if (existing) return { ok: false, reason: "duplicate", existing };
+
+    const variant = { id: crypto.randomUUID(), name: cleaned };
+    try {
+      await db
+        .prepare(
+          `INSERT INTO product_variants
+             (id, product_id, name, unique_key, name_key, position, created_at, updated_at)
+           SELECT ?, ?, ?, ?, ?, COALESCE(MAX(position) + 1, 0), ?, ?
+           FROM product_variants WHERE product_id = ?`,
+        )
+        .bind(
+          variant.id,
+          productId,
+          cleaned,
+          uniqueKey(cleaned),
+          nameKey(cleaned),
+          now,
+          now,
+          productId,
+        )
+        .run();
+      return { ok: true, variant };
+    } catch (error) {
+      // Lost a race for the name: the next loop reports the duplicate.
+      if (attempt < 2 && isUniqueViolation(error)) continue;
+      throw error;
+    }
+  }
+}
+
+/** Renames a variant in place; it may fix its own accents or capitals. */
+export async function renameVariant(
+  db: D1Database,
+  productId: string,
+  variantId: string,
+  name: string,
+  now: number,
+): Promise<RenameVariantResult> {
+  const problem = validateName(name);
+  if (problem) return { ok: false, reason: problem };
+  const cleaned = cleanName(name);
+
+  for (let attempt = 1; ; attempt++) {
+    const siblings = await variantsOf(db, productId);
+    if (!siblings?.some((v) => v.id === variantId)) {
+      return { ok: false, reason: "not-found" };
+    }
+    const others = siblings.filter((v) => v.id !== variantId);
+    const existing = findClash(others, cleaned);
+    if (existing) return { ok: false, reason: "duplicate", existing };
+    try {
+      const result = await db
+        .prepare(
+          `UPDATE product_variants
+           SET name = ?, unique_key = ?, name_key = ?, updated_at = ?
+           WHERE id = ? AND product_id = ?`,
+        )
+        .bind(
+          cleaned,
+          uniqueKey(cleaned),
+          nameKey(cleaned),
+          now,
+          variantId,
+          productId,
+        )
+        .run();
+      if (result.meta.changes === 0) return { ok: false, reason: "not-found" };
+      return { ok: true };
+    } catch (error) {
+      if (attempt < 2 && isUniqueViolation(error)) continue;
+      throw error;
+    }
+  }
+}
+
+/** Deletes a variant and closes the gap it leaves in the numbering. */
+export async function deleteVariant(
+  db: D1Database,
+  productId: string,
+  variantId: string,
+): Promise<{ ok: true } | NotFound> {
+  const row = await db
+    .prepare(
+      "SELECT position FROM product_variants WHERE id = ? AND product_id = ?",
+    )
+    .bind(variantId, productId)
+    .first<{ position: number }>();
+  if (!row) return { ok: false, reason: "not-found" };
+  await db.batch([
+    db.prepare("DELETE FROM product_variants WHERE id = ?").bind(variantId),
+    db
+      .prepare(
+        `UPDATE product_variants SET position = position - 1
+         WHERE product_id = ? AND position > ?`,
+      )
+      .bind(productId, row.position),
+  ]);
+  return { ok: true };
+}
+
+/** The product's variants in order, or null if the product doesn't exist. */
+async function variantsOf(
+  db: D1Database,
+  productId: string,
+): Promise<Variant[] | null> {
+  const [product, variants] = await db.batch<Record<string, unknown>>([
+    db.prepare("SELECT id FROM products WHERE id = ?").bind(productId),
+    db
+      .prepare(
+        "SELECT id, name FROM product_variants WHERE product_id = ? ORDER BY position",
+      )
+      .bind(productId),
+  ]);
+  if (product.results.length === 0) return null;
+  return variants.results.map((row) => ({
+    id: row.id as string,
+    name: row.name as string,
+  }));
+}
+
+/** The variant a name would duplicate: the same spelling first, if any. */
+function findClash(variants: Variant[], name: string): Variant | undefined {
+  const clashes = variants.filter((v) => namesClash(name, v.name));
+  return (
+    clashes.find((v) => uniqueKey(v.name) === uniqueKey(name)) ?? clashes[0]
+  );
+}

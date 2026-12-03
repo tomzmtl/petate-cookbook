@@ -320,3 +320,74 @@ test.describe("product page", () => {
     );
   });
 });
+
+test.describe("product variants", () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    await signIn(context, baseURL!);
+  });
+
+  test("adds, renames and deletes variants, shown on the list too", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await addProduct(page.request, baseURL!, "Poivrons");
+    await page.goto(`/inventaire/${id}`);
+    const addField = page.getByLabel("Ajouter une variante");
+
+    for (const name of ["rouges", "verts", "jaunes"]) {
+      await addField.fill(name);
+      await addField.press("Enter");
+      await expect(page.getByLabel(`Variante ${name}`)).toBeVisible();
+    }
+
+    await page.getByLabel("Variante verts").fill("verts doux");
+    await page.getByLabel("Variante verts").press("Enter");
+    await expect(page.getByLabel("Variante verts doux")).toBeVisible();
+
+    await page.getByRole("button", { name: "Supprimer jaunes" }).click();
+    await expect(page.getByLabel("Variante jaunes")).toHaveCount(0);
+
+    await page.goto("/inventaire");
+    await expect(page.getByRole("link", { name: /Poivrons/ })).toContainText(
+      "rouges · verts doux",
+    );
+  });
+
+  test("refuses a duplicate variant, next to the add field", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await addProduct(page.request, baseURL!, "Haricots");
+    await page.goto(`/inventaire/${id}`);
+    const addField = page.getByLabel("Ajouter une variante");
+    await addField.fill("Rouges");
+    await addField.press("Enter");
+
+    await addField.fill("rouges");
+    await addField.press("Enter");
+
+    await expect(addField).toHaveAccessibleDescription(
+      "« Rouges » existe déjà.",
+    );
+    await expect(addField).toHaveValue("rouges");
+  });
+
+  test("counts the variants in the delete question", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await addProduct(page.request, baseURL!, "Lentilles");
+    await page.goto(`/inventaire/${id}`);
+    for (const name of ["vertes", "corail"]) {
+      await page.getByLabel("Ajouter une variante").fill(name);
+      await page.getByLabel("Ajouter une variante").press("Enter");
+      await expect(page.getByLabel(`Variante ${name}`)).toBeVisible();
+    }
+
+    await page.getByRole("link", { name: "Supprimer ce produit" }).click();
+
+    await expect(
+      page.getByText("Supprimer « Lentilles » et ses 2 variantes ?"),
+    ).toBeVisible();
+  });
+});

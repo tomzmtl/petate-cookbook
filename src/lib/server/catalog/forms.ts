@@ -3,18 +3,26 @@
 import { MAX_NAME_LENGTH, type NameProblem } from "../../normalize";
 import { readForm } from "../form";
 import { createProduct, deleteProduct, renameProduct } from "./products";
+import { addVariant, deleteVariant, renameVariant } from "./variants";
 
 export type FormOutcome =
   | { kind: "redirect"; location: string }
   | {
       kind: "invalid";
+      /** Which field the message belongs next to (none: the page's only one). */
+      field?: string;
       message: string;
       value: string;
+      /** The product the name duplicates, to link to. */
       existing?: { id: string; name: string };
     }
   | { kind: "status"; status: 400 | 404 | 413 };
 
-/** The list page's posts: only "create" for now. */
+type Refusal =
+  | { reason: NameProblem }
+  | { reason: "duplicate"; existing: { id: string; name: string } };
+
+/** The list page's posts: only "create". */
 export async function handleInventoryPost(
   request: Request,
   db: D1Database,
@@ -29,12 +37,15 @@ export async function handleInventoryPost(
   if (result.ok) {
     return { kind: "redirect", location: `/inventaire/${result.product.id}` };
   }
-  return invalidName(result, value);
+  return invalidName(result, value, { linkExisting: true });
 }
 
 /**
- * A product page's posts: "rename" (field `name`) and "delete". Both go back
- * with the list's search (?q=) kept, so the list looks as it was left.
+ * A product page's posts: "rename" (field `name`), "delete", and for its
+ * variants "add-variant" (field `variant`), "rename-variant" and
+ * "delete-variant" (fields `variant-id`, `variant-name`). All go back with
+ * the list's search (?q=) kept, so the list looks as it was left. A variant
+ * that's gone meanwhile (another tab) is ignored: the page just reloads.
  */
 export async function handleProductPost(
   request: Request,
@@ -47,21 +58,41 @@ export async function handleProductPost(
   const q = new URL(request.url).searchParams.get("q");
   const withSearch = (path: string) =>
     q ? `${path}?${new URLSearchParams({ q })}` : path;
+  const backToProduct: FormOutcome = {
+    kind: "redirect",
+    location: withSearch(`/inventaire/${id}`),
+  };
+  const variantId = form.get("variant-id") ?? "";
 
   switch (form.get("intent")) {
     case "rename": {
       const value = form.get("name") ?? "";
       const result = await renameProduct(db, id, value, now);
-      if (result.ok) {
-        return { kind: "redirect", location: withSearch(`/inventaire/${id}`) };
-      }
+      if (result.ok) return backToProduct;
       if (result.reason === "not-found") return { kind: "status", status: 404 };
-      return invalidName(result, value);
+      return invalidName(result, value, { field: "name", linkExisting: true });
     }
     case "delete": {
       const result = await deleteProduct(db, id);
       if (!result.ok) return { kind: "status", status: 404 };
       return { kind: "redirect", location: withSearch("/inventaire") };
+    }
+    case "add-variant": {
+      const value = form.get("variant") ?? "";
+      const result = await addVariant(db, id, value, now);
+      if (result.ok) return backToProduct;
+      if (result.reason === "not-found") return { kind: "status", status: 404 };
+      return invalidName(result, value, { field: "new-variant" });
+    }
+    case "rename-variant": {
+      const value = form.get("variant-name") ?? "";
+      const result = await renameVariant(db, id, variantId, value, now);
+      if (result.ok || result.reason === "not-found") return backToProduct;
+      return invalidName(result, value, { field: `variant-${variantId}` });
+    }
+    case "delete-variant": {
+      await deleteVariant(db, id, variantId);
+      return backToProduct;
     }
     default:
       return { kind: "status", status: 400 };
@@ -70,20 +101,26 @@ export async function handleProductPost(
 
 /** The form outcome for a name the data layer refused. */
 function invalidName(
-  result:
-    | { reason: NameProblem }
-    | { reason: "duplicate"; existing: { id: string; name: string } },
+  result: Refusal,
   value: string,
+  options: { field?: string; linkExisting?: boolean },
 ): FormOutcome {
+  const field = options.field ? { field: options.field } : {};
   if (result.reason === "duplicate") {
     return {
       kind: "invalid",
+      ...field,
       message: `« ${result.existing.name} » existe déjà.`,
       value,
-      existing: result.existing,
+      ...(options.linkExisting && { existing: result.existing }),
     };
   }
-  return { kind: "invalid", message: nameProblemMessage(result.reason), value };
+  return {
+    kind: "invalid",
+    ...field,
+    message: nameProblemMessage(result.reason),
+    value,
+  };
 }
 
 function nameProblemMessage(problem: NameProblem): string {

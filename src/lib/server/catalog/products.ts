@@ -223,6 +223,6 @@ async function findClash(
   return query.first<{ id: string; name: string }>();
 }
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Error && error.message.includes("UNIQUE constraint");
 }

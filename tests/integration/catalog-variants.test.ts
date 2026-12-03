@@ -1,0 +1,212 @@
+import { applyD1Migrations } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createProduct,
+  getProduct,
+} from "../../src/lib/server/catalog/products";
+import {
+  addVariant,
+  deleteVariant,
+  renameVariant,
+} from "../../src/lib/server/catalog/variants";
+
+const NOW = Date.UTC(2026, 11, 2, 12, 0, 0);
+const LATER = NOW + 60_000;
+
+beforeEach(async () => {
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM product_variants"),
+    env.DB.prepare("DELETE FROM products"),
+  ]);
+});
+
+/** A product with these variants, added in order. */
+async function given(name: string, variants: string[] = []) {
+  const created = await createProduct(env.DB, name, NOW);
+  if (!created.ok) throw new Error(`setup: couldn't create ${name}`);
+  for (const variant of variants) {
+    const added = await addVariant(env.DB, created.product.id, variant, NOW);
+    if (!added.ok) throw new Error(`setup: couldn't add ${variant}`);
+  }
+  return (await getProduct(env.DB, created.product.id))!;
+}
+
+async function variantNames(productId: string) {
+  return (await getProduct(env.DB, productId))!.variants.map((v) => v.name);
+}
+
+async function positions(productId: string) {
+  const { results } = await env.DB.prepare(
+    "SELECT position FROM product_variants WHERE product_id = ? ORDER BY position",
+  )
+    .bind(productId)
+    .all<{ position: number }>();
+  return results.map((row) => row.position);
+}
+
+describe("addVariant", () => {
+  it("adds variants in order, numbered from 0", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
+
+    expect(olives.variants.map((v) => v.name)).toEqual([
+      "vertes",
+      "noires",
+      "kalamata",
+    ]);
+    expect(await positions(olives.id)).toEqual([0, 1, 2]);
+  });
+
+  it("stores the cleaned name and both keys", async () => {
+    const olives = await given("Olives");
+
+    const result = await addVariant(env.DB, olives.id, "  Dénoyautées ", NOW);
+
+    expect(result.ok).toBe(true);
+    const row = await env.DB.prepare(
+      "SELECT name, unique_key, name_key, created_at FROM product_variants",
+    ).first();
+    expect(row).toEqual({
+      name: "Dénoyautées",
+      unique_key: "dénoyautées",
+      name_key: "denoyautees",
+      created_at: NOW,
+    });
+  });
+
+  it("refuses a variant the product already has, by the product rule", async () => {
+    const olives = await given("Olives", ["Pâte"]);
+
+    expect(await addVariant(env.DB, olives.id, "pate", NOW)).toEqual({
+      ok: false,
+      reason: "duplicate",
+      existing: { id: olives.variants[0].id, name: "Pâte" },
+    });
+    expect((await addVariant(env.DB, olives.id, "Pâté", NOW)).ok).toBe(true);
+  });
+
+  it("allows the same variant name on two products", async () => {
+    await given("Olives", ["noires"]);
+    const raisins = await given("Raisins");
+
+    expect((await addVariant(env.DB, raisins.id, "noires", NOW)).ok).toBe(true);
+  });
+
+  it.each([
+    ["  ", "empty"],
+    ["a".repeat(81), "too-long"],
+  ])("refuses %j as %s", async (name, reason) => {
+    const olives = await given("Olives");
+
+    expect(await addVariant(env.DB, olives.id, name, NOW)).toEqual({
+      ok: false,
+      reason,
+    });
+  });
+
+  it("reports an unknown product", async () => {
+    expect(await addVariant(env.DB, "inconnu", "vertes", NOW)).toEqual({
+      ok: false,
+      reason: "not-found",
+    });
+  });
+});
+
+describe("renameVariant", () => {
+  it("renames in place, keeping the order", async () => {
+    const olives = await given("Olives", ["vertes", "noires"]);
+
+    const result = await renameVariant(
+      env.DB,
+      olives.id,
+      olives.variants[0].id,
+      "Vertes farcies",
+      LATER,
+    );
+
+    expect(result).toEqual({ ok: true });
+    expect(await variantNames(olives.id)).toEqual(["Vertes farcies", "noires"]);
+  });
+
+  it("lets a variant fix its own accents and capitals", async () => {
+    const creme = await given("Crème", ["epaisse"]);
+
+    const result = await renameVariant(
+      env.DB,
+      creme.id,
+      creme.variants[0].id,
+      "Épaisse",
+      LATER,
+    );
+
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("refuses another variant's name on the same product", async () => {
+    const olives = await given("Olives", ["vertes", "noires"]);
+
+    expect(
+      await renameVariant(
+        env.DB,
+        olives.id,
+        olives.variants[1].id,
+        "VERTES",
+        LATER,
+      ),
+    ).toEqual({
+      ok: false,
+      reason: "duplicate",
+      existing: { id: olives.variants[0].id, name: "vertes" },
+    });
+  });
+
+  it("reports a variant of another product as not found", async () => {
+    const olives = await given("Olives", ["vertes"]);
+    const raisins = await given("Raisins");
+
+    expect(
+      await renameVariant(
+        env.DB,
+        raisins.id,
+        olives.variants[0].id,
+        "secs",
+        LATER,
+      ),
+    ).toEqual({ ok: false, reason: "not-found" });
+    expect(await variantNames(olives.id)).toEqual(["vertes"]);
+  });
+});
+
+describe("deleteVariant", () => {
+  it("removes it and closes the gap in the numbering", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
+
+    expect(
+      await deleteVariant(env.DB, olives.id, olives.variants[1].id),
+    ).toEqual({ ok: true });
+
+    expect(await variantNames(olives.id)).toEqual(["vertes", "kalamata"]);
+    expect(await positions(olives.id)).toEqual([0, 1]);
+  });
+
+  it("puts a variant added after a deletion last", async () => {
+    const olives = await given("Olives", ["vertes", "noires"]);
+    await deleteVariant(env.DB, olives.id, olives.variants[0].id);
+
+    await addVariant(env.DB, olives.id, "kalamata", NOW);
+
+    expect(await variantNames(olives.id)).toEqual(["noires", "kalamata"]);
+    expect(await positions(olives.id)).toEqual([0, 1]);
+  });
+
+  it("reports a variant of another product as not found", async () => {
+    const olives = await given("Olives", ["vertes"]);
+    const raisins = await given("Raisins");
+
+    expect(
+      await deleteVariant(env.DB, raisins.id, olives.variants[0].id),
+    ).toEqual({ ok: false, reason: "not-found" });
+    expect(await variantNames(olives.id)).toEqual(["vertes"]);
+  });
+});
