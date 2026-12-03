@@ -3,7 +3,12 @@
 import { MAX_NAME_LENGTH, type NameProblem } from "../../normalize";
 import { readForm } from "../form";
 import { createProduct, deleteProduct, renameProduct } from "./products";
-import { addVariant, deleteVariant, renameVariant } from "./variants";
+import {
+  addVariant,
+  deleteVariant,
+  moveVariant,
+  renameVariant,
+} from "./variants";
 
 export type FormOutcome =
   | { kind: "redirect"; location: string }
@@ -42,8 +47,9 @@ export async function handleInventoryPost(
 
 /**
  * A product page's posts: "rename" (field `name`), "delete", and for its
- * variants "add-variant" (field `variant`), "rename-variant" and
- * "delete-variant" (fields `variant-id`, `variant-name`). All go back with
+ * variants "add-variant" (field `variant`), "rename-variant",
+ * "delete-variant", "variant-up" and "variant-down" (fields `variant-id`,
+ * `variant-name`). All go back with
  * the list's search (?q=) kept, so the list looks as it was left. A variant
  * that's gone meanwhile (another tab) is ignored: the page just reloads.
  */
@@ -92,6 +98,12 @@ export async function handleProductPost(
     }
     case "delete-variant": {
       await deleteVariant(db, id, variantId);
+      return backToProduct;
+    }
+    case "variant-up":
+    case "variant-down": {
+      const direction = form.get("intent") === "variant-up" ? "up" : "down";
+      await moveVariant(db, id, variantId, direction, now);
       return backToProduct;
     }
     default:

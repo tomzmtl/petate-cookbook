@@ -104,7 +104,7 @@ function deleteQuestion(name: string, variantCount: number): string {
         <h2>Variantes</h2>
         {product.variants.length > 0 && (
           <ul class="variants">
-            {product.variants.map((variant) => {
+            {product.variants.map((variant, index) => {
               const field = `variant-${variant.id}`;
               const error = errorFor(field);
               return (
@@ -123,7 +123,7 @@ function deleteQuestion(name: string, variantCount: number): string {
                         aria-invalid={error ? "true" : undefined}
                         aria-describedby={error ? `${field}-error` : undefined}
                       />
-                      {/* First, so Enter renames rather than deletes. */}
+                      {/* First, so Enter renames rather than moves or deletes. */}
                       <button
                         type="submit"
                         name="intent"
@@ -132,6 +132,28 @@ function deleteQuestion(name: string, variantCount: number): string {
                       >
                         Renommer
                       </button>
+                      {index > 0 && (
+                        <button
+                          type="submit"
+                          name="intent"
+                          value="variant-up"
+                          class="move"
+                          aria-label={`Monter ${variant.name}`}
+                        >
+                          ↑
+                        </button>
+                      )}
+                      {index < product.variants.length - 1 && (
+                        <button
+                          type="submit"
+                          name="intent"
+                          value="variant-down"
+                          class="move"
+                          aria-label={`Descendre ${variant.name}`}
+                        >
+                          ↓
+                        </button>
+                      )}
                       <button
                         type="submit"
                         name="intent"
@@ -225,13 +247,19 @@ function deleteQuestion(name: string, variantCount: number): string {
     gap: calc(var(--space) / 2);
   }
 
+  /* On a phone, the field takes its own line and the buttons wrap below. */
   .row {
     display: flex;
+    flex-wrap: wrap;
     gap: calc(var(--space) / 2);
   }
 
   .row input {
-    flex: 1;
+    flex: 1 1 12rem;
     min-width: 0;
+  }
+
+  .move {
+    min-width: 2.75rem;
   }
 </style>

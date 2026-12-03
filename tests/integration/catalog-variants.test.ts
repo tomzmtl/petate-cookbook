@@ -8,6 +8,7 @@ import {
 import {
   addVariant,
   deleteVariant,
+  moveVariant,
   renameVariant,
 } from "../../src/lib/server/catalog/variants";
 
@@ -208,5 +209,63 @@ describe("deleteVariant", () => {
       await deleteVariant(env.DB, raisins.id, olives.variants[0].id),
     ).toEqual({ ok: false, reason: "not-found" });
     expect(await variantNames(olives.id)).toEqual(["vertes"]);
+  });
+});
+
+describe("moveVariant", () => {
+  it("moves a variant up, swapping it with the one above", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
+
+    expect(
+      await moveVariant(env.DB, olives.id, olives.variants[2].id, "up", LATER),
+    ).toEqual({ ok: true });
+
+    expect(await variantNames(olives.id)).toEqual([
+      "vertes",
+      "kalamata",
+      "noires",
+    ]);
+    expect(await positions(olives.id)).toEqual([0, 1, 2]);
+  });
+
+  it("moves a variant down", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
+
+    await moveVariant(env.DB, olives.id, olives.variants[0].id, "down", LATER);
+
+    expect(await variantNames(olives.id)).toEqual([
+      "noires",
+      "vertes",
+      "kalamata",
+    ]);
+  });
+
+  it("leaves the first variant in place when moved up, and the last when moved down", async () => {
+    const olives = await given("Olives", ["vertes", "noires"]);
+
+    await moveVariant(env.DB, olives.id, olives.variants[0].id, "up", LATER);
+    await moveVariant(env.DB, olives.id, olives.variants[1].id, "down", LATER);
+
+    expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
+    expect(await positions(olives.id)).toEqual([0, 1]);
+  });
+
+  it("only touches the product's own variants", async () => {
+    const olives = await given("Olives", ["vertes", "noires"]);
+    const raisins = await given("Raisins", ["secs", "frais"]);
+
+    await moveVariant(env.DB, olives.id, olives.variants[1].id, "up", LATER);
+
+    expect(await variantNames(raisins.id)).toEqual(["secs", "frais"]);
+  });
+
+  it("reports a variant of another product as not found", async () => {
+    const olives = await given("Olives", ["vertes", "noires"]);
+    const raisins = await given("Raisins");
+
+    expect(
+      await moveVariant(env.DB, raisins.id, olives.variants[1].id, "up", LATER),
+    ).toEqual({ ok: false, reason: "not-found" });
+    expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
   });
 });

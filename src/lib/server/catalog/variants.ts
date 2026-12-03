@@ -139,6 +139,42 @@ export async function deleteVariant(
   return { ok: true };
 }
 
+/**
+ * Swaps a variant with its neighbour above ("up") or below ("down"), in one
+ * batch. The first can't go up nor the last down: those leave it in place.
+ */
+export async function moveVariant(
+  db: D1Database,
+  productId: string,
+  variantId: string,
+  direction: "up" | "down",
+  now: number,
+): Promise<{ ok: true } | NotFound> {
+  const row = await db
+    .prepare(
+      "SELECT position FROM product_variants WHERE id = ? AND product_id = ?",
+    )
+    .bind(variantId, productId)
+    .first<{ position: number }>();
+  if (!row) return { ok: false, reason: "not-found" };
+  const target = row.position + (direction === "up" ? -1 : 1);
+  const neighbour = await db
+    .prepare(
+      "SELECT id FROM product_variants WHERE product_id = ? AND position = ?",
+    )
+    .bind(productId, target)
+    .first<{ id: string }>();
+  if (!neighbour) return { ok: true };
+  const setPosition = db.prepare(
+    "UPDATE product_variants SET position = ?, updated_at = ? WHERE id = ?",
+  );
+  await db.batch([
+    setPosition.bind(target, now, variantId),
+    setPosition.bind(row.position, now, neighbour.id),
+  ]);
+  return { ok: true };
+}
+
 /** The product's variants in order, or null if the product doesn't exist. */
 async function variantsOf(
   db: D1Database,

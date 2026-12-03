@@ -427,7 +427,29 @@ describe("handleProductPost: variants", () => {
     expect(await variantNames(olives.id)).toEqual(["noires"]);
   });
 
-  it.each(["rename-variant", "delete-variant"])(
+  it.each([
+    ["variant-up", ["kalamata", "vertes"]],
+    ["variant-down", ["kalamata", "vertes"]],
+  ])("handles %s", async (intent, expected) => {
+    const olives = await given("Olives", ["vertes", "kalamata"]);
+    const moved =
+      intent === "variant-up" ? olives.variants[1] : olives.variants[0];
+
+    const outcome = await handleProductPost(
+      postTo(olives.id, { intent, "variant-id": moved.id }),
+      env.DB,
+      olives.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "redirect",
+      location: `/inventaire/${olives.id}`,
+    });
+    expect(await variantNames(olives.id)).toEqual(expected);
+  });
+
+  it.each(["rename-variant", "delete-variant", "variant-up"])(
     "comes back without error when %s targets a variant that's gone",
     async (intent) => {
       const olives = await given("Olives");

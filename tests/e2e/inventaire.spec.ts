@@ -372,6 +372,36 @@ test.describe("product variants", () => {
     await expect(addField).toHaveValue("rouges");
   });
 
+  test("moves a variant to the top, and the order holds", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await addProduct(page.request, baseURL!, "Cornichons");
+    await page.goto(`/inventaire/${id}`);
+    for (const name of ["fines", "surfines", "à queue"]) {
+      await page.getByLabel("Ajouter une variante").fill(name);
+      await page.getByLabel("Ajouter une variante").press("Enter");
+      await expect(page.getByLabel(`Variante ${name}`)).toBeVisible();
+    }
+    // Neither the first can go up nor the last down.
+    await expect(
+      page.getByRole("button", { name: "Monter fines" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Descendre à queue" }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Monter à queue" }).click();
+    await page.getByRole("button", { name: "Monter à queue" }).click();
+    await page.reload();
+
+    const fields = page.locator(".variants input[name=variant-name]");
+    await expect(fields).toHaveCount(3);
+    for (const [i, name] of ["à queue", "fines", "surfines"].entries()) {
+      await expect(fields.nth(i)).toHaveValue(name);
+    }
+  });
+
   test("counts the variants in the delete question", async ({
     page,
     baseURL,
