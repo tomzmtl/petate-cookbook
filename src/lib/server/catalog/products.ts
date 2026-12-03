@@ -7,6 +7,7 @@ import {
 } from "../../normalize";
 import { isUniqueViolation } from "../db/errors";
 import { keyBetween } from "./positions";
+import { VARIANT_ORDER } from "./variants";
 
 export interface Variant {
   id: string;
@@ -101,7 +102,8 @@ export async function listProducts(db: D1Database): Promise<Product[]> {
       "SELECT id, name, position FROM products ORDER BY name_key, unique_key, id",
     ),
     db.prepare(
-      "SELECT id, product_id, name FROM product_variants ORDER BY product_id, position",
+      `SELECT id, product_id, name FROM product_variants
+       ORDER BY product_id, ${VARIANT_ORDER}`,
     ),
   ]);
 
@@ -129,7 +131,8 @@ export async function getProduct(
     db.prepare("SELECT id, name, position FROM products WHERE id = ?").bind(id),
     db
       .prepare(
-        "SELECT id, name FROM product_variants WHERE product_id = ? ORDER BY position",
+        `SELECT id, name FROM product_variants WHERE product_id = ?
+         ORDER BY ${VARIANT_ORDER}`,
       )
       .bind(id),
   ]);

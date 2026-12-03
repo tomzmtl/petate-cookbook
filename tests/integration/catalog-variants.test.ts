@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   createProduct,
   getProduct,
+  listProducts,
 } from "../../src/lib/server/catalog/products";
 import {
   addVariant,
@@ -337,6 +338,55 @@ describe("moveVariant", () => {
 
     expect(await positions(olives.id)).toEqual([0, 1, 2]);
     expect(await variantNames(olives.id)).toContain("c");
+  });
+
+  // Numbering written by something other than this module (catalog-import,
+  // say) may have gaps or ties: a move still swaps with the variant shown
+  // next to it.
+  it.each([
+    ["a gap", [0, 3, 7]],
+    ["a tie", [0, 1, 1]],
+  ])(
+    "swaps with the variant shown next to it across %s",
+    async (_, numbering) => {
+      const olives = await given("Olives", ["a", "b", "c"]);
+      for (const [i, variant] of olives.variants.entries()) {
+        await env.DB.prepare(
+          "UPDATE product_variants SET position = ? WHERE id = ?",
+        )
+          .bind(numbering[i], variant.id)
+          .run();
+      }
+      const shown = (await getProduct(env.DB, olives.id))!.variants;
+      const names = shown.map((v) => v.name);
+
+      await moveVariant(env.DB, olives.id, shown[1].id, "down", LATER);
+      const movedDown = await variantNames(olives.id);
+      await moveVariant(env.DB, olives.id, shown[1].id, "up", LATER);
+
+      expect(movedDown).toEqual([names[0], names[2], names[1]]);
+      expect(await variantNames(olives.id)).toEqual(names);
+      expect(await positions(olives.id)).toEqual([0, 1, 2]);
+    },
+  );
+
+  it("shows tied variants in the order a move sees them", async () => {
+    // Ids chosen against both the insertion order and the names, so a tie
+    // broken by id is the only way to get this order.
+    const olives = await given("Olives");
+    const insert = env.DB.prepare(
+      `INSERT INTO product_variants
+         (id, product_id, name, unique_key, name_key, position, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
+    );
+    await env.DB.batch([
+      insert.bind("z", olives.id, "noires", "noires", "noires", NOW, NOW),
+      insert.bind("a", olives.id, "vertes", "vertes", "vertes", NOW, NOW),
+    ]);
+
+    expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
+    const listed = (await listProducts(env.DB)).find((p) => p.id === olives.id);
+    expect(listed?.variants.map((v) => v.name)).toEqual(["vertes", "noires"]);
   });
 
   it("repairs numbering that has a gap or a tie", async () => {

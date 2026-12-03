@@ -12,6 +12,9 @@ import {
 import { isUniqueViolation } from "../db/errors";
 import type { Variant } from "./products";
 
+/** The order a product's variants are shown in, ties broken by id. */
+export const VARIANT_ORDER = "position, id";
+
 type NotFound = { ok: false; reason: "not-found" };
 type Invalid = { ok: false; reason: NameProblem };
 type Duplicate = { ok: false; reason: "duplicate"; existing: Variant };
@@ -142,8 +145,10 @@ export async function deleteVariant(
 }
 
 /**
- * Swaps a variant with its neighbour above ("up") or below ("down"), in one
- * batch. The first can't go up nor the last down: those leave it in place.
+ * Swaps a variant with the one shown above it ("up") or below it ("down"),
+ * and numbers the list 0..n-1 in one batch, so numbering with gaps or ties
+ * (written by an import, say) still moves by one place. The first can't go
+ * up nor the last down: those leave it in place.
  */
 export async function moveVariant(
   db: D1Database,
@@ -152,27 +157,30 @@ export async function moveVariant(
   direction: "up" | "down",
   now: number,
 ): Promise<{ ok: true } | NotFound> {
-  const row = await db
+  const { results: order } = await db
     .prepare(
-      "SELECT position FROM product_variants WHERE id = ? AND product_id = ?",
+      `SELECT id, position FROM product_variants WHERE product_id = ?
+       ORDER BY ${VARIANT_ORDER}`,
     )
-    .bind(variantId, productId)
-    .first<{ position: number }>();
-  if (!row) return { ok: false, reason: "not-found" };
-  const target = row.position + (direction === "up" ? -1 : 1);
-  const neighbour = await db
-    .prepare(
-      "SELECT id FROM product_variants WHERE product_id = ? AND position = ?",
-    )
-    .bind(productId, target)
-    .first<{ id: string }>();
-  if (!neighbour) return { ok: true };
+    .bind(productId)
+    .all<{ id: string; position: number }>();
+  const index = order.findIndex((v) => v.id === variantId);
+  if (index === -1) return { ok: false, reason: "not-found" };
+  const other = index + (direction === "up" ? -1 : 1);
+  if (other < 0 || other >= order.length) return { ok: true };
+
+  [order[index], order[other]] = [order[other], order[index]];
   const setPosition = db.prepare(
-    "UPDATE product_variants SET position = ?, updated_at = ? WHERE id = ?",
+    `UPDATE product_variants SET position = ?, updated_at = ?
+     WHERE id = ? AND product_id = ?`,
   );
   await db.batch([
-    setPosition.bind(target, now, variantId),
-    setPosition.bind(row.position, now, neighbour.id),
+    ...order.flatMap((v, position) =>
+      v.position === position
+        ? []
+        : [setPosition.bind(position, now, v.id, productId)],
+    ),
+    // A concurrent change since the read can leave a gap or a tie.
     renumber(db, productId),
   ]);
   return { ok: true };
@@ -188,7 +196,7 @@ function renumber(db: D1Database, productId: string): D1PreparedStatement {
     .prepare(
       `UPDATE product_variants SET position = ranked.rank
        FROM (
-         SELECT id, ROW_NUMBER() OVER (ORDER BY position, id) - 1 AS rank
+         SELECT id, ROW_NUMBER() OVER (ORDER BY ${VARIANT_ORDER}) - 1 AS rank
          FROM product_variants WHERE product_id = ?
        ) AS ranked
        WHERE product_variants.id = ranked.id
@@ -206,7 +214,8 @@ async function variantsOf(
     db.prepare("SELECT id FROM products WHERE id = ?").bind(productId),
     db
       .prepare(
-        "SELECT id, name FROM product_variants WHERE product_id = ? ORDER BY position",
+        `SELECT id, name FROM product_variants WHERE product_id = ?
+         ORDER BY ${VARIANT_ORDER}`,
       )
       .bind(productId),
   ]);
