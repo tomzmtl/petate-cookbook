@@ -197,6 +197,90 @@ export async function deleteProduct(
 }
 
 /**
+ * Moves a product in the store order, for the shopping list's drag-to-reorder:
+ * it goes right after `after`, or right before `before` when `after` is null.
+ * The key is made between two products that are next to each other in the
+ * store order, so it can't land on another product's key, even when products
+ * that aren't on the list sit between the two neighbours. Only the moved row
+ * changes. If another request takes the key first, it tries once more.
+ */
+export async function moveProduct(
+  db: D1Database,
+  id: string,
+  neighbours: { after: string | null; before: string | null },
+  now: number,
+): Promise<
+  { ok: true } | { ok: false; reason: "not-found" | "invalid-neighbours" }
+> {
+  const { after, before } = neighbours;
+  if (after === id || before === id || (after === null && before === null)) {
+    return { ok: false, reason: "invalid-neighbours" };
+  }
+
+  for (let attempt = 1; ; attempt++) {
+    const [self, afterRow, beforeRow] = await Promise.all(
+      [id, after, before].map((key) =>
+        key === null ? null : positionOf(db, key),
+      ),
+    );
+    if (self === null) return { ok: false, reason: "not-found" };
+    if (
+      (after !== null && afterRow === null) ||
+      (before !== null && beforeRow === null) ||
+      (afterRow !== null && beforeRow !== null && afterRow >= beforeRow)
+    ) {
+      return { ok: false, reason: "invalid-neighbours" };
+    }
+
+    const [lower, upper] =
+      afterRow !== null
+        ? [afterRow, await adjacentPosition(db, afterRow, id, "next")]
+        : [await adjacentPosition(db, beforeRow!, id, "previous"), beforeRow];
+    try {
+      await db
+        .prepare(
+          "UPDATE products SET position = ?, updated_at = ? WHERE id = ?",
+        )
+        .bind(keyBetween(lower, upper), now, id)
+        .run();
+      return { ok: true };
+    } catch (error) {
+      if (attempt < 2 && isUniqueViolation(error)) continue;
+      throw error;
+    }
+  }
+}
+
+async function positionOf(db: D1Database, id: string): Promise<string | null> {
+  const row = await db
+    .prepare("SELECT position FROM products WHERE id = ?")
+    .bind(id)
+    .first<{ position: string }>();
+  return row?.position ?? null;
+}
+
+/**
+ * The position just after (or before) `position` in the store order, leaving
+ * out the product being moved; null at the end (or the start).
+ */
+async function adjacentPosition(
+  db: D1Database,
+  position: string,
+  exceptId: string,
+  side: "next" | "previous",
+): Promise<string | null> {
+  const sql =
+    side === "next"
+      ? "SELECT position FROM products WHERE position > ? AND id != ? ORDER BY position LIMIT 1"
+      : "SELECT position FROM products WHERE position < ? AND id != ? ORDER BY position DESC LIMIT 1";
+  const row = await db
+    .prepare(sql)
+    .bind(position, exceptId)
+    .first<{ position: string }>();
+  return row?.position ?? null;
+}
+
+/**
  * The existing product a new name would duplicate, if any, leaving out
  * `exceptId` (the product being renamed). Typed with an
  * accent, only the same name ignoring capitals counts; typed without, any

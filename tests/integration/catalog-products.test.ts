@@ -6,6 +6,7 @@ import {
   deleteProduct,
   getProduct,
   listProducts,
+  moveProduct,
   renameProduct,
 } from "../../src/lib/server/catalog/products";
 
@@ -364,5 +365,139 @@ describe("deleteProduct", () => {
       ok: false,
       reason: "not-found",
     });
+  });
+});
+
+describe("moveProduct", () => {
+  /** Products created in this store order; returns their ids by name. */
+  async function storeOrder(...names: string[]) {
+    const ids: Record<string, string> = {};
+    for (const name of names) ids[name] = (await given(name)).id;
+    return ids;
+  }
+
+  async function namesInStoreOrder() {
+    const { results } = await env.DB.prepare(
+      "SELECT name FROM products ORDER BY position",
+    ).all<{ name: string }>();
+    return results.map((row) => row.name);
+  }
+
+  it("puts a product between two neighbours", async () => {
+    const ids = await storeOrder("A", "B", "C", "D");
+
+    const result = await moveProduct(
+      env.DB,
+      ids.D,
+      { after: ids.A, before: ids.B },
+      LATER,
+    );
+
+    expect(result).toEqual({ ok: true });
+    expect(await namesInStoreOrder()).toEqual(["A", "D", "B", "C"]);
+  });
+
+  it("puts it right after `after` when the neighbours aren't adjacent", async () => {
+    // On the shopping list only A and D are shown; B and C aren't on it.
+    const ids = await storeOrder("A", "B", "C", "D", "E");
+
+    await moveProduct(env.DB, ids.E, { after: ids.A, before: ids.D }, LATER);
+
+    expect(await namesInStoreOrder()).toEqual(["A", "E", "B", "C", "D"]);
+  });
+
+  it("moves to the end with only `after`", async () => {
+    const ids = await storeOrder("A", "B", "C");
+
+    await moveProduct(env.DB, ids.A, { after: ids.C, before: null }, LATER);
+
+    expect(await namesInStoreOrder()).toEqual(["B", "C", "A"]);
+  });
+
+  it("moves to the start with only `before`", async () => {
+    const ids = await storeOrder("A", "B", "C");
+
+    await moveProduct(env.DB, ids.C, { after: null, before: ids.A }, LATER);
+
+    expect(await namesInStoreOrder()).toEqual(["C", "A", "B"]);
+  });
+
+  it("puts it right before `before` when only that is given", async () => {
+    const ids = await storeOrder("A", "B", "C", "D");
+
+    await moveProduct(env.DB, ids.D, { after: null, before: ids.C }, LATER);
+
+    expect(await namesInStoreOrder()).toEqual(["A", "B", "D", "C"]);
+  });
+
+  it("changes only the moved row", async () => {
+    const ids = await storeOrder("A", "B", "C", "D");
+    const before = await env.DB.prepare(
+      "SELECT * FROM products ORDER BY id",
+    ).all<Record<string, unknown>>();
+
+    await moveProduct(env.DB, ids.D, { after: ids.A, before: ids.B }, LATER);
+
+    const after = await env.DB.prepare(
+      "SELECT * FROM products ORDER BY id",
+    ).all<Record<string, unknown>>();
+    const changed = after.results.filter(
+      (row, i) => JSON.stringify(row) !== JSON.stringify(before.results[i]),
+    );
+    expect(changed.map((row) => row.id)).toEqual([ids.D]);
+    expect(changed[0].updated_at).toBe(LATER);
+  });
+
+  it("keeps finding room when moved into the same slot again and again", async () => {
+    const ids = await storeOrder("A", "B", "C", "D");
+
+    for (let i = 0; i < 30; i++) {
+      const mover = i % 2 === 0 ? ids.C : ids.D;
+      const result = await moveProduct(
+        env.DB,
+        mover,
+        { after: ids.A, before: ids.B },
+        LATER,
+      );
+      expect(result).toEqual({ ok: true });
+    }
+
+    const order = await namesInStoreOrder();
+    expect(order[0]).toBe("A");
+    expect(order[3]).toBe("B");
+  });
+
+  it("reports an unknown product", async () => {
+    const ids = await storeOrder("A", "B");
+
+    expect(
+      await moveProduct(
+        env.DB,
+        "inconnu",
+        { after: ids.A, before: ids.B },
+        LATER,
+      ),
+    ).toEqual({ ok: false, reason: "not-found" });
+  });
+
+  it.each([
+    ["no neighbour at all", () => ({ after: null, before: null })],
+    ["an unknown neighbour", () => ({ after: "inconnu", before: null })],
+    [
+      "neighbours in the wrong order",
+      (ids: Record<string, string>) => ({ after: ids.B, before: ids.A }),
+    ],
+    [
+      "itself as a neighbour",
+      (ids: Record<string, string>) => ({ after: ids.C, before: null }),
+    ],
+  ])("refuses %s", async (_, neighbours) => {
+    const ids = await storeOrder("A", "B", "C");
+
+    expect(await moveProduct(env.DB, ids.C, neighbours(ids), LATER)).toEqual({
+      ok: false,
+      reason: "invalid-neighbours",
+    });
+    expect(await namesInStoreOrder()).toEqual(["A", "B", "C"]);
   });
 });
