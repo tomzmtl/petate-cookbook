@@ -11,21 +11,46 @@ export function cleanName(name: string): string {
 }
 
 /**
- * The key that decides whether two names are the same, and what a search
- * matches: no accents, no capitals, ligatures spelled out, and the curly
- * apostrophe (what an iPhone types) the same as a straight one.
- * "Crème", "creme" and " CRÈME " all give "creme"; "Œufs" gives "oeufs".
+ * The key a name is unique by: no capitals, the curly apostrophe (what an
+ * iPhone types) the same as a straight one, spacing collapsed, but accents
+ * kept, so "Pâte" and "Pâté" are two names.
  */
-export function nameKey(name: string): string {
+export function uniqueKey(name: string): string {
   return name
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
+    .normalize("NFC")
     .toLowerCase()
-    .replace(/œ/g, "oe")
-    .replace(/æ/g, "ae")
     .replace(/[‘’]/g, "'")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * The key searches match and lists sort by: uniqueKey without accents and
+ * with ligatures spelled out. "Crème", "creme" and " CRÈME " all give
+ * "creme"; "Œufs" gives "oeufs".
+ */
+export function nameKey(name: string): string {
+  return uniqueKey(name)
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae");
+}
+
+/** Whether the text has an accent or a ligature, i.e. it was typed on purpose. */
+export function hasAccents(name: string): boolean {
+  return uniqueKey(name) !== nameKey(name);
+}
+
+/**
+ * Whether a new name would duplicate an existing one: the same ignoring
+ * capitals, or, when typed without accents, the same ignoring accents too.
+ * A typed accent is deliberate ("Pâté" next to "Pâte"); a missing one may be
+ * the phone keyboard ("creme" is "Crème").
+ */
+export function namesClash(typed: string, existing: string): boolean {
+  if (uniqueKey(typed) === uniqueKey(existing)) return true;
+  return !hasAccents(typed) && nameKey(typed) === nameKey(existing);
 }
 
 /** Why a name can't be stored, or null if it can. Length counts characters. */

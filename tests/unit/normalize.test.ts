@@ -3,6 +3,8 @@ import {
   cleanName,
   MAX_NAME_LENGTH,
   nameKey,
+  namesClash,
+  uniqueKey,
   validateName,
 } from "../../src/lib/normalize";
 
@@ -90,5 +92,50 @@ describe("validateName", () => {
 
   it("sets the maximum at 80 characters", () => {
     expect(MAX_NAME_LENGTH).toBe(80);
+  });
+});
+
+describe("uniqueKey", () => {
+  it("ignores capitals and spacing but keeps accents", () => {
+    expect(uniqueKey("  PÂTÉ ")).toBe("pâté");
+  });
+
+  it("tells Pâte and Pâté apart", () => {
+    expect(uniqueKey("Pâte")).not.toBe(uniqueKey("Pâté"));
+  });
+
+  it("treats a decomposed accent like a composed one", () => {
+    expect(uniqueKey("Cre\u0300me")).toBe(uniqueKey("Crème"));
+  });
+
+  it("treats the iPhone's curly apostrophe like a straight one", () => {
+    expect(uniqueKey("Pâte d’amande")).toBe(uniqueKey("pâte d'amande"));
+  });
+});
+
+// A new name clashes with an existing one when they're the same ignoring
+// capitals, or when it was typed without accents and they're the same
+// ignoring accents too. A typed accent is deliberate; a missing one may be
+// the phone keyboard.
+describe("namesClash", () => {
+  it.each([
+    ["CRÈME", "Crème"],
+    ["crème", "Crème"],
+    ["creme", "Crème"],
+    ["oeufs", "Œufs"],
+    ["pate", "Pâte"],
+    ["pate", "Pâté"],
+    ["Pâte", "pâte"],
+  ])("%j clashes with the existing %j", (typed, existing) => {
+    expect(namesClash(typed, existing)).toBe(true);
+  });
+
+  it.each([
+    ["Pâté", "Pâte"],
+    ["Pâte", "Pâté"],
+    ["Pâte", "Pate"],
+    ["Olives", "Olive"],
+  ])("%j doesn't clash with the existing %j", (typed, existing) => {
+    expect(namesClash(typed, existing)).toBe(false);
   });
 });

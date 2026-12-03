@@ -32,6 +32,7 @@ describe("createProduct", () => {
     expect(await rowFor(result.product.id)).toMatchObject({
       name: "Crème sure",
       name_key: "creme sure",
+      unique_key: "crème sure",
       created_at: NOW,
       updated_at: NOW,
     });
@@ -58,15 +59,46 @@ describe("createProduct", () => {
     );
   });
 
-  it("refuses a name whose key already exists, pointing at the existing product", async () => {
+  it("refuses the same name in other capitals, pointing at the existing product", async () => {
     const existing = await createProduct(env.DB, "Crème", NOW);
 
-    const result = await createProduct(env.DB, "CREME", NOW);
+    const result = await createProduct(env.DB, "CRÈME", NOW);
 
     expect(result).toEqual({
       ok: false,
       reason: "duplicate",
       existing: { id: existing.ok && existing.product.id, name: "Crème" },
+    });
+  });
+
+  it("refuses a name typed without its accents", async () => {
+    await createProduct(env.DB, "Crème", NOW);
+
+    const result = await createProduct(env.DB, "creme", NOW);
+
+    expect(result.ok === false && result.reason).toBe("duplicate");
+  });
+
+  it("creates a name that differs from an existing one by a typed accent", async () => {
+    await createProduct(env.DB, "Pâte", NOW);
+
+    const result = await createProduct(env.DB, "Pâté", NOW);
+
+    expect(result.ok && result.product.name).toBe("Pâté");
+  });
+
+  it("points an unaccented duplicate at the closest of several accented names", async () => {
+    // "Pate" first: created after "Pâté", it would itself be a duplicate.
+    const pate = await createProduct(env.DB, "Pate", NOW);
+    await createProduct(env.DB, "Pâté", NOW);
+    await createProduct(env.DB, "Pâte", NOW);
+
+    const result = await createProduct(env.DB, "PATE", NOW);
+
+    expect(result).toEqual({
+      ok: false,
+      reason: "duplicate",
+      existing: { id: pate.ok && pate.product.id, name: "Pate" },
     });
   });
 
@@ -119,19 +151,56 @@ describe("listProducts", () => {
     expect(names).toEqual(["Eau", "Épices", "Farine", "Œufs", "olives"]);
   });
 
+  it("keeps names that differ only by accents next to each other", async () => {
+    for (const name of ["Pâté", "Poivre", "Pâte", "Pain"]) {
+      await createProduct(env.DB, name, NOW);
+    }
+
+    const names = (await listProducts(env.DB)).map((p) => p.name);
+
+    expect(names).toEqual(["Pain", "Pâte", "Pâté", "Poivre"]);
+  });
+
   it("includes each product's variants in their own order", async () => {
     const olives = await createProduct(env.DB, "Olives", NOW);
     const sel = await createProduct(env.DB, "Sel", NOW);
     if (!olives.ok || !sel.ok) throw new Error("setup failed");
     const insert = env.DB.prepare(
       `INSERT INTO product_variants
-         (id, product_id, name, name_key, position, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (id, product_id, name, unique_key, name_key, position, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     await env.DB.batch([
-      insert.bind("v3", olives.product.id, "kalamata", "kalamata", 2, NOW, NOW),
-      insert.bind("v1", olives.product.id, "vertes", "vertes", 0, NOW, NOW),
-      insert.bind("v2", olives.product.id, "noires", "noires", 1, NOW, NOW),
+      insert.bind(
+        "v3",
+        olives.product.id,
+        "kalamata",
+        "kalamata",
+        "kalamata",
+        2,
+        NOW,
+        NOW,
+      ),
+      insert.bind(
+        "v1",
+        olives.product.id,
+        "vertes",
+        "vertes",
+        "vertes",
+        0,
+        NOW,
+        NOW,
+      ),
+      insert.bind(
+        "v2",
+        olives.product.id,
+        "noires",
+        "noires",
+        "noires",
+        1,
+        NOW,
+        NOW,
+      ),
     ]);
 
     const products = await listProducts(env.DB);
