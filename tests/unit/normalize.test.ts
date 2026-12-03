@@ -82,6 +82,14 @@ describe("validateName", () => {
     expect(validateName("é".repeat(MAX_NAME_LENGTH + 1))).toBe("too-long");
   });
 
+  it("counts a character outside the basic plane (an emoji) as one", () => {
+    // Each is two UTF-16 units, so .length would count 160.
+    expect(validateName("\u{1F95A}".repeat(MAX_NAME_LENGTH))).toBeNull();
+    expect(validateName("\u{1F95A}".repeat(MAX_NAME_LENGTH + 1))).toBe(
+      "too-long",
+    );
+  });
+
   it("measures the length after cleaning", () => {
     expect(validateName(`  ${"a".repeat(MAX_NAME_LENGTH)}  `)).toBeNull();
   });

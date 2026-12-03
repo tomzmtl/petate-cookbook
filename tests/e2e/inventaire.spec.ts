@@ -27,6 +27,17 @@ test.describe("inventaire (déconnecté)", () => {
     expect(response.status()).toBe(302);
     expect(response.headers()["location"]).toBe("/connexion?next=/inventaire");
   });
+
+  test("redirects a product page to the sign-in page too", async ({
+    request,
+  }) => {
+    const response = await request.get("/inventaire/inconnu", {
+      maxRedirects: 0,
+    });
+
+    expect(response.status()).toBe(302);
+    expect(response.headers()["location"]).toMatch(/^\/connexion\?next=/);
+  });
 });
 
 test.describe("inventaire", () => {
@@ -75,6 +86,48 @@ test.describe("inventaire", () => {
     await expect(page.getByLabel("Rechercher ou ajouter")).toHaveValue(
       "pate de curry",
     );
+  });
+});
+
+test.describe("refused names", () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    await signIn(context, baseURL!);
+  });
+
+  // The page shows the form again with the message, and says so with 422,
+  // on the list and on the product page alike.
+  test("answer 422 with the message", async ({ page, baseURL }) => {
+    const id = await addProduct(page.request, baseURL!, "Mirin");
+    const post = (path: string, form: Record<string, string>) =>
+      page.request.post(path, {
+        headers: { Origin: baseURL! },
+        form,
+        maxRedirects: 0,
+      });
+
+    const cases = [
+      [
+        "/inventaire",
+        { intent: "create", q: "mirin" },
+        "« Mirin » existe déjà.",
+      ],
+      [
+        `/inventaire/${id}`,
+        { intent: "rename", name: " " },
+        "Le nom est vide.",
+      ],
+      [
+        `/inventaire/${id}`,
+        { intent: "add-variant", variant: "x".repeat(81) },
+        "Le nom dépasse 80 caractères.",
+      ],
+    ] as const;
+    for (const [path, form, message] of cases) {
+      const response = await post(path, form);
+
+      expect(response.status(), `${path} ${form.intent}`).toBe(422);
+      expect(await response.text()).toContain(message);
+    }
   });
 });
 
