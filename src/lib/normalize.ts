@@ -5,9 +5,21 @@ export const MAX_NAME_LENGTH = 80;
 
 export type NameProblem = "empty" | "too-long";
 
-/** A name as stored: composed accents, trimmed, inner whitespace collapsed. */
+// Invisible format characters that come along with pasted text (zero-width
+// space, byte-order mark, soft hyphen…), except the joiner that holds emoji
+// sequences together. Left in, they'd make two names that look the same.
+const INVISIBLE = /(?!\u200d)\p{Cf}/gu;
+
+/**
+ * A name as stored: composed accents, no invisible characters, trimmed,
+ * inner whitespace collapsed.
+ */
 export function cleanName(name: string): string {
-  return name.normalize("NFC").replace(/\s+/g, " ").trim();
+  return name
+    .normalize("NFC")
+    .replace(INVISIBLE, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 /**
@@ -18,6 +30,7 @@ export function cleanName(name: string): string {
 export function uniqueKey(name: string): string {
   return name
     .normalize("NFC")
+    .replace(INVISIBLE, "")
     .toLowerCase()
     .replace(/[‘’]/g, "'")
     .replace(/\s+/g, " ")

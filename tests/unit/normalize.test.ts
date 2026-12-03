@@ -139,3 +139,28 @@ describe("namesClash", () => {
     expect(namesClash(typed, existing)).toBe(false);
   });
 });
+
+// Zero-width spaces, BOMs and soft hyphens come along with pasted text and
+// would make two names that look the same.
+describe("invisible characters", () => {
+  it.each([
+    ["a zero-width space", "Crè\u200bme"],
+    ["a byte-order mark", "Cr\ufeffème"],
+    ["a soft hyphen", "Crè\u00adme"],
+  ])("are removed from the stored name: %s", (_, name) => {
+    expect(cleanName(name)).toBe("Crème");
+  });
+
+  it("don't stop a pasted name from clashing with the real one", () => {
+    expect(namesClash("creme\u200b", "Crème")).toBe(true);
+    expect(namesClash("Crème\ufeff", "Crème")).toBe(true);
+  });
+
+  it("don't count as a name on their own", () => {
+    expect(validateName("\u200b\u00ad")).toBe("empty");
+  });
+
+  it("keep the joiner inside an emoji sequence", () => {
+    expect(cleanName("Sel 🧑\u200d🍳")).toBe("Sel 🧑\u200d🍳");
+  });
+});
