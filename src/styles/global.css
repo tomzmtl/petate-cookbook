@@ -11,6 +11,11 @@
   background: var(--color-bg);
 }
 
+/* `hidden` must win over any display rule (the inventaire filter uses it). */
+[hidden] {
+  display: none !important;
+}
+
 body {
   margin: 0;
   padding: var(--space);

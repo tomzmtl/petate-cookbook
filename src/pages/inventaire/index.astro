@@ -1,8 +1,9 @@
 ---
 // Private (signed in only): not on the public allowlist in
 // src/lib/server/auth/routes.ts. The product catalog, shown as "Inventaire".
-// Zero JS for now: one GET form searches, and its "Créer" button posts the
-// same field back here.
+// Zero JS for now: one GET form searches (?q=), and its "Créer « … »" button
+// posts the same field back here. Every row is always rendered, the ones that
+// don't match get `hidden`, so a filter can widen again without a reload.
 import { env } from "cloudflare:workers";
 import Base from "../../layouts/Base.astro";
 import {
@@ -10,6 +11,7 @@ import {
   type FormOutcome,
 } from "../../lib/server/catalog/forms";
 import { listProducts } from "../../lib/server/catalog/products";
+import { canCreate, matchesQuery } from "../../lib/search";
 
 let invalid: Extract<FormOutcome, { kind: "invalid" }> | null = null;
 
@@ -25,6 +27,18 @@ if (Astro.request.method === "POST") {
 
 const products = await listProducts(env.DB);
 const query = invalid?.value ?? Astro.url.searchParams.get("q") ?? "";
+const rows = products.map((product) => ({
+  ...product,
+  shown: matchesQuery(query, {
+    name: product.name,
+    variants: product.variants.map((v) => v.name),
+  }),
+}));
+const noMatch = products.length > 0 && !rows.some((row) => row.shown);
+const offerCreate = canCreate(
+  query,
+  products.map((p) => p.name),
+);
 ---
 
 <Base title="Inventaire">
@@ -68,8 +82,9 @@ const query = invalid?.value ?? Astro.url.searchParams.get("q") ?? "";
           name="intent"
           value="create"
           class="create"
+          hidden={!offerCreate}
         >
-          Créer
+          Créer « {query.trim()} »
         </button>
       </div>
     </form>
@@ -78,8 +93,8 @@ const query = invalid?.value ?? Astro.url.searchParams.get("q") ?? "";
       <p class="empty">L’inventaire est vide.</p>
     ) : (
       <ul class="products">
-        {products.map((product) => (
-          <li>
+        {rows.map((product) => (
+          <li hidden={!product.shown}>
             <a href={`/inventaire/${product.id}`}>
               <span class="name">{product.name}</span>
               {product.variants.length > 0 && (
@@ -92,6 +107,9 @@ const query = invalid?.value ?? Astro.url.searchParams.get("q") ?? "";
         ))}
       </ul>
     )}
+    <p class="empty no-match" hidden={!noMatch}>
+      Aucun produit ne correspond à « {query.trim()} ».
+    </p>
   </main>
 </Base>
 

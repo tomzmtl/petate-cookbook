@@ -1,9 +1,23 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { signIn } from "./session";
 
 // Runs in the iphone-webkit project, against the e2e server's own D1
 // (.wrangler/e2e-state, see prepare-db.mjs), never the dev one. The data is
 // shared by every test in a run, so each test uses names no other test uses.
+
+/** Creates a product the way the page's form does, for test setup. */
+async function addProduct(
+  request: APIRequestContext,
+  baseURL: string,
+  name: string,
+) {
+  const response = await request.post("/inventaire", {
+    headers: { Origin: baseURL },
+    form: { intent: "create", q: name },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(303);
+}
 
 test.describe("inventaire (déconnecté)", () => {
   test("redirects to the sign-in page", async ({ request }) => {
@@ -31,7 +45,8 @@ test.describe("inventaire", () => {
   test("creates a product and lists it", async ({ page }) => {
     await page.goto("/inventaire");
     await page.getByLabel("Rechercher ou ajouter").fill("Crème sure");
-    await page.getByRole("button", { name: "Créer" }).click();
+    await page.getByLabel("Rechercher ou ajouter").press("Enter");
+    await page.getByRole("button", { name: "Créer « Crème sure »" }).click();
 
     // The product page arrives in a later task; the redirect target is enough.
     await expect(page).toHaveURL(/\/inventaire\/[0-9a-f-]{36}$/);
@@ -39,16 +54,16 @@ test.describe("inventaire", () => {
     await expect(page.getByRole("link", { name: "Crème sure" })).toBeVisible();
   });
 
-  test("refuses a duplicate typed without accents, linking the existing one", async ({
+  test("refuses a duplicate created meanwhile, linking the existing one", async ({
     page,
+    baseURL,
   }) => {
-    await page.goto("/inventaire");
-    await page.getByLabel("Rechercher ou ajouter").fill("Pâte de curry");
-    await page.getByRole("button", { name: "Créer" }).click();
-    await page.goto("/inventaire");
+    // The page offers "Créer « pate de curry »" because nothing matches yet…
+    await page.goto("/inventaire?q=pate+de+curry");
+    // …then "Pâte de curry" is created elsewhere (another tab or device).
+    await addProduct(page.request, baseURL!, "Pâte de curry");
 
-    await page.getByLabel("Rechercher ou ajouter").fill("pate de curry");
-    await page.getByRole("button", { name: "Créer" }).click();
+    await page.getByRole("button", { name: "Créer « pate de curry »" }).click();
 
     await expect(page.getByRole("alert")).toContainText(
       "« Pâte de curry » existe déjà.",
@@ -59,5 +74,63 @@ test.describe("inventaire", () => {
     await expect(page.getByLabel("Rechercher ou ajouter")).toHaveValue(
       "pate de curry",
     );
+  });
+});
+
+test.describe("inventaire search without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test.beforeEach(async ({ context, baseURL }) => {
+    await signIn(context, baseURL!);
+  });
+
+  test("Enter shows only the matching products", async ({ page, baseURL }) => {
+    await addProduct(page.request, baseURL!, "Gingembre confit");
+    await addProduct(page.request, baseURL!, "Curcuma moulu");
+
+    await page.goto("/inventaire");
+    await page.getByLabel("Rechercher ou ajouter").fill("gingembre");
+    await page.getByLabel("Rechercher ou ajouter").press("Enter");
+
+    await expect(page).toHaveURL("/inventaire?q=gingembre");
+    await expect(
+      page.getByRole("link", { name: "Gingembre confit" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Curcuma moulu" }),
+    ).toBeHidden();
+  });
+
+  test("offers to create a name that matches nothing, and creates it", async ({
+    page,
+  }) => {
+    await page.goto("/inventaire?q=Cardamome+verte");
+
+    await expect(
+      page.getByText("Aucun produit ne correspond à « Cardamome verte »."),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: "Créer « Cardamome verte »" })
+      .click();
+
+    await expect(page).toHaveURL(/\/inventaire\/[0-9a-f-]{36}$/);
+  });
+
+  test("doesn't offer to create a name that already exists without its accents", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Câpres");
+
+    await page.goto("/inventaire?q=capres");
+
+    await expect(page.getByRole("link", { name: "Câpres" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Créer/ })).toBeHidden();
+  });
+
+  test("offers no Create button before anything is typed", async ({ page }) => {
+    await page.goto("/inventaire");
+
+    await expect(page.getByRole("button", { name: /Créer/ })).toBeHidden();
   });
 });
