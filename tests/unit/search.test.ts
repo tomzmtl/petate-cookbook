@@ -40,6 +40,17 @@ describe("canCreate", () => {
     expect(canCreate("  ", names)).toBe(false);
   });
 
+  it("offers nothing for a query of invisible characters only", () => {
+    // The server cleans these away and would refuse an empty name.
+    expect(canCreate("\u200b\u2060", names)).toBe(false);
+    expect(canCreate(" \u00ad ", names)).toBe(false);
+  });
+
+  it("offers nothing for a name longer than the server accepts", () => {
+    expect(canCreate("a".repeat(81), names)).toBe(false);
+    expect(canCreate("a".repeat(80), names)).toBe(true);
+  });
+
   it("offers a name no product has", () => {
     expect(canCreate("Miel", names)).toBe(true);
   });

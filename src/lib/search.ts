@@ -1,7 +1,7 @@
 // Search rules shared by the server and the browser: the inventaire page
 // renders with them, and its live filter re-applies them on each keystroke,
 // so the two can't disagree. No server-only imports here.
-import { nameKey, namesClash } from "./normalize";
+import { nameKey, namesClash, validateName } from "./normalize";
 
 export interface Searchable {
   name: string;
@@ -20,10 +20,11 @@ export function matchesQuery(query: string, product: Searchable): boolean {
 }
 
 /**
- * Whether to offer "Créer « query »": the query isn't blank and no existing
- * product would make it a duplicate (see namesClash).
+ * Whether to offer "Créer « query »": the server would accept the query as a
+ * name (see validateName) and no existing product would make it a duplicate
+ * (see namesClash).
  */
 export function canCreate(query: string, existingNames: string[]): boolean {
-  if (query.trim() === "") return false;
+  if (validateName(query) !== null) return false;
   return !existingNames.some((name) => namesClash(query, name));
 }
