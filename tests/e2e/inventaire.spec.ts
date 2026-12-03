@@ -182,6 +182,33 @@ test.describe("inventaire search without JavaScript", () => {
     await expect(page.getByRole("button", { name: /Créer/ })).toBeHidden();
   });
 
+  test("keeps Rechercher on one line next to a long Créer label, at 375 px", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    for (const query of [
+      "Sauce piquante fermentée aux piments fumés et à l’ail noir, maison",
+      "Référence-collée-sans-espace-" + "x".repeat(51),
+    ]) {
+      await page.goto(`/inventaire?q=${encodeURIComponent(query)}`);
+      const search = page.getByRole("button", { name: "Rechercher" });
+      const create = page.getByRole("button", { name: /^Créer/ });
+      await expect(create).toBeVisible();
+
+      const { height, lineHeight } = await search.evaluate((button) => ({
+        height: button.getBoundingClientRect().height,
+        lineHeight: parseFloat(getComputedStyle(button).lineHeight),
+      }));
+      // One line of text plus padding stays under two lines' height.
+      expect(height, query).toBeLessThan(2 * lineHeight + 16);
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      expect(scrollWidth, query).toBeLessThanOrEqual(clientWidth);
+    }
+  });
+
   test("offers no Create button before anything is typed", async ({ page }) => {
     await page.goto("/inventaire");
 

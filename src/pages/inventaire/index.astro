@@ -130,8 +130,11 @@ const offerCreate = canCreate(
     max-width: 40rem;
   }
 
+  /* A long « Créer » label goes to its own line rather than squeezing
+     Rechercher (body's overflow-wrap would let it shrink to a letter). */
   .actions {
     display: flex;
+    flex-wrap: wrap;
     gap: calc(var(--space) / 2);
   }
 
