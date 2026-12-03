@@ -35,6 +35,8 @@ const rows = products.map((product) => ({
     variants: product.variants.map((v) => v.name),
   }),
 }));
+// Row links carry the search, so the product page can link back to it.
+const search = query ? `?${new URLSearchParams({ q: query })}` : "";
 const noMatch = products.length > 0 && !rows.some((row) => row.shown);
 const offerCreate = canCreate(
   query,
@@ -100,7 +102,7 @@ const offerCreate = canCreate(
             data-name={product.name}
             data-variants={JSON.stringify(product.variants.map((v) => v.name))}
           >
-            <a href={`/inventaire/${product.id}`}>
+            <a href={`/inventaire/${product.id}${search}`}>
               <span class="name">{product.name}</span>
               {product.variants.length > 0 && (
                 <span class="variants">

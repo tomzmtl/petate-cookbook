@@ -5,18 +5,19 @@ import { signIn } from "./session";
 // (.wrangler/e2e-state, see prepare-db.mjs), never the dev one. The data is
 // shared by every test in a run, so each test uses names no other test uses.
 
-/** Creates a product the way the page's form does, for test setup. */
+/** Creates a product the way the page's form does, for test setup; returns its id. */
 async function addProduct(
   request: APIRequestContext,
   baseURL: string,
   name: string,
-) {
+): Promise<string> {
   const response = await request.post("/inventaire", {
     headers: { Origin: baseURL },
     form: { intent: "create", q: name },
     maxRedirects: 0,
   });
   expect(response.status()).toBe(303);
+  return response.headers()["location"].split("/").pop()!;
 }
 
 test.describe("inventaire (déconnecté)", () => {
@@ -236,5 +237,86 @@ test.describe("inventaire live filter", () => {
     await field.fill("");
     await expect(page.getByRole("button", { name: /Créer/ })).toBeHidden();
     await expect(page.getByText(/Aucun produit ne correspond/)).toBeHidden();
+  });
+});
+
+test.describe("product page", () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    await signIn(context, baseURL!);
+  });
+
+  test("answers 404 for an unknown product", async ({ page }) => {
+    const response = await page.goto("/inventaire/inconnu");
+
+    expect(response?.status()).toBe(404);
+    await expect(page.getByText("Produit introuvable.")).toBeVisible();
+  });
+
+  test("renames the product", async ({ page, baseURL }) => {
+    const id = await addProduct(page.request, baseURL!, "Lait d'amande");
+    await page.goto(`/inventaire/${id}`);
+
+    await page.getByLabel("Nom").fill("Lait d’amande vanille");
+    await page.getByRole("button", { name: "Renommer" }).click();
+
+    await expect(
+      page.getByRole("heading", { name: "Lait d’amande vanille" }),
+    ).toBeVisible();
+    await expect(page).toHaveURL(`/inventaire/${id}`);
+  });
+
+  test("refuses to rename to another product's name", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Sirop d’érable");
+    const id = await addProduct(page.request, baseURL!, "Sirop de maïs");
+    await page.goto(`/inventaire/${id}`);
+
+    await page.getByLabel("Nom").fill("sirop d'erable");
+    await page.getByRole("button", { name: "Renommer" }).click();
+
+    await expect(page.getByRole("alert")).toContainText(
+      "« Sirop d’érable » existe déjà.",
+    );
+    await expect(
+      page.getByRole("heading", { name: "Sirop de maïs" }),
+    ).toBeVisible();
+  });
+
+  test("deletes the product after an in-page confirmation", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await addProduct(page.request, baseURL!, "Cassonade");
+    await page.goto(`/inventaire/${id}`);
+
+    await page.getByRole("link", { name: "Supprimer ce produit" }).click();
+    await expect(page.getByText("Supprimer « Cassonade » ?")).toBeVisible();
+    await page.getByRole("link", { name: "Annuler" }).click();
+    await expect(page).toHaveURL(`/inventaire/${id}`);
+
+    await page.getByRole("link", { name: "Supprimer ce produit" }).click();
+    await page.getByRole("button", { name: "Supprimer" }).click();
+
+    await expect(page).toHaveURL("/inventaire");
+    await expect(page.getByRole("link", { name: "Cassonade" })).toHaveCount(0);
+  });
+
+  test("goes back to the list with its live filter kept", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Levure chimique");
+    await page.goto("/inventaire");
+    await page.getByLabel("Rechercher ou ajouter").pressSequentially("levure");
+    await page.getByRole("link", { name: "Levure chimique" }).click();
+
+    await page.getByRole("link", { name: "← Inventaire" }).click();
+
+    await expect(page).toHaveURL("/inventaire?q=levure");
+    await expect(page.getByLabel("Rechercher ou ajouter")).toHaveValue(
+      "levure",
+    );
   });
 });

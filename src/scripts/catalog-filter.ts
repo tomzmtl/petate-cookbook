@@ -32,10 +32,20 @@ function apply(query: string) {
     create.hidden = !canCreate(query, names);
     create.textContent = `Créer « ${typed} »`;
   }
-  const url = new URL(location.href);
+  // The page's URL and the row links carry the search, so coming back to
+  // the list (the browser's Back, or "← Inventaire") keeps the filter.
+  history.replaceState(history.state, "", withQuery(location.href, query));
+  for (const { row } of rows) {
+    const link = row.querySelector("a");
+    if (link) link.href = withQuery(link.href, query);
+  }
+}
+
+function withQuery(href: string, query: string): string {
+  const url = new URL(href);
   if (query === "") url.searchParams.delete("q");
   else url.searchParams.set("q", query);
-  history.replaceState(history.state, "", url);
+  return url.href;
 }
 
 field?.addEventListener("input", () => apply(field.value));

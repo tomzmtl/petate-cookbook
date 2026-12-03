@@ -91,6 +91,7 @@ describe("every page in src/pages", () => {
     "/connexion": "public",
     "/deconnexion": "private-page",
     "/inventaire": "private-page",
+    "/inventaire/[id]": "private-page",
     "/liste": "private-page",
   };
 

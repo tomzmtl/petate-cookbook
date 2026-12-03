@@ -2,7 +2,7 @@
 // outcome into a response, so the rules are testable without rendering.
 import { MAX_NAME_LENGTH, type NameProblem } from "../../normalize";
 import { readForm } from "../form";
-import { createProduct } from "./products";
+import { createProduct, deleteProduct, renameProduct } from "./products";
 
 export type FormOutcome =
   | { kind: "redirect"; location: string }
@@ -29,6 +29,52 @@ export async function handleInventoryPost(
   if (result.ok) {
     return { kind: "redirect", location: `/inventaire/${result.product.id}` };
   }
+  return invalidName(result, value);
+}
+
+/**
+ * A product page's posts: "rename" (field `name`) and "delete". Both go back
+ * with the list's search (?q=) kept, so the list looks as it was left.
+ */
+export async function handleProductPost(
+  request: Request,
+  db: D1Database,
+  id: string,
+  now: number,
+): Promise<FormOutcome> {
+  const form = await readForm(request);
+  if ("status" in form) return { kind: "status", status: form.status };
+  const q = new URL(request.url).searchParams.get("q");
+  const withSearch = (path: string) =>
+    q ? `${path}?${new URLSearchParams({ q })}` : path;
+
+  switch (form.get("intent")) {
+    case "rename": {
+      const value = form.get("name") ?? "";
+      const result = await renameProduct(db, id, value, now);
+      if (result.ok) {
+        return { kind: "redirect", location: withSearch(`/inventaire/${id}`) };
+      }
+      if (result.reason === "not-found") return { kind: "status", status: 404 };
+      return invalidName(result, value);
+    }
+    case "delete": {
+      const result = await deleteProduct(db, id);
+      if (!result.ok) return { kind: "status", status: 404 };
+      return { kind: "redirect", location: withSearch("/inventaire") };
+    }
+    default:
+      return { kind: "status", status: 400 };
+  }
+}
+
+/** The form outcome for a name the data layer refused. */
+function invalidName(
+  result:
+    | { reason: NameProblem }
+    | { reason: "duplicate"; existing: { id: string; name: string } },
+  value: string,
+): FormOutcome {
   if (result.reason === "duplicate") {
     return {
       kind: "invalid",

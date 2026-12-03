@@ -24,6 +24,12 @@ export type CreateProductResult =
   | { ok: false; reason: "empty" | "too-long" }
   | { ok: false; reason: "duplicate"; existing: { id: string; name: string } };
 
+export type RenameProductResult =
+  | { ok: true }
+  | { ok: false; reason: "not-found" }
+  | { ok: false; reason: "empty" | "too-long" }
+  | { ok: false; reason: "duplicate"; existing: { id: string; name: string } };
+
 /** The key for a new product, given the current last one (null if none). */
 type NextKey = (last: string | null) => string;
 
@@ -113,26 +119,107 @@ export async function listProducts(db: D1Database): Promise<Product[]> {
   }));
 }
 
+/** One product with its variants, or null if there's none with this id. */
+export async function getProduct(
+  db: D1Database,
+  id: string,
+): Promise<Product | null> {
+  const [products, variants] = await db.batch<Record<string, unknown>>([
+    db.prepare("SELECT id, name, position FROM products WHERE id = ?").bind(id),
+    db
+      .prepare(
+        "SELECT id, name FROM product_variants WHERE product_id = ? ORDER BY position",
+      )
+      .bind(id),
+  ]);
+  const row = products.results[0];
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    name: row.name as string,
+    position: row.position as string,
+    variants: variants.results.map((v) => ({
+      id: v.id as string,
+      name: v.name as string,
+    })),
+  };
+}
+
 /**
- * The existing product a new name would duplicate, if any. Typed with an
+ * Renames a product, with the same rules as creation checked against every
+ * other product, so a product can fix its own accents or capitals. Its place
+ * in the store order doesn't change.
+ */
+export async function renameProduct(
+  db: D1Database,
+  id: string,
+  name: string,
+  now: number,
+): Promise<RenameProductResult> {
+  const problem = validateName(name);
+  if (problem) return { ok: false, reason: problem };
+  const cleaned = cleanName(name);
+
+  for (let attempt = 1; ; attempt++) {
+    const existing = await findClash(db, cleaned, id);
+    if (existing) return { ok: false, reason: "duplicate", existing };
+    try {
+      const result = await db
+        .prepare(
+          `UPDATE products
+           SET name = ?, unique_key = ?, name_key = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .bind(cleaned, uniqueKey(cleaned), nameKey(cleaned), now, id)
+        .run();
+      if (result.meta.changes === 0) return { ok: false, reason: "not-found" };
+      return { ok: true };
+    } catch (error) {
+      // Another request took the name meanwhile: the next loop reports it.
+      if (attempt < 2 && isUniqueViolation(error)) continue;
+      throw error;
+    }
+  }
+}
+
+/** Deletes a product; its variants go with it (ON DELETE CASCADE). */
+export async function deleteProduct(
+  db: D1Database,
+  id: string,
+): Promise<{ ok: true } | { ok: false; reason: "not-found" }> {
+  const result = await db
+    .prepare("DELETE FROM products WHERE id = ?")
+    .bind(id)
+    .run();
+  return result.meta.changes === 0
+    ? { ok: false, reason: "not-found" }
+    : { ok: true };
+}
+
+/**
+ * The existing product a new name would duplicate, if any, leaving out
+ * `exceptId` (the product being renamed). Typed with an
  * accent, only the same name ignoring capitals counts; typed without, any
  * name that's the same ignoring accents does, the exact one first.
  */
 async function findClash(
   db: D1Database,
   name: string,
+  exceptId: string | null = null,
 ): Promise<{ id: string; name: string } | null> {
   const exact = uniqueKey(name);
   const query = hasAccents(name)
     ? db
-        .prepare("SELECT id, name FROM products WHERE unique_key = ?")
-        .bind(exact)
+        .prepare(
+          "SELECT id, name FROM products WHERE unique_key = ? AND id IS NOT ?",
+        )
+        .bind(exact, exceptId)
     : db
         .prepare(
-          `SELECT id, name FROM products WHERE name_key = ?
+          `SELECT id, name FROM products WHERE name_key = ? AND id IS NOT ?
            ORDER BY unique_key = ? DESC, unique_key LIMIT 1`,
         )
-        .bind(nameKey(name), exact);
+        .bind(nameKey(name), exceptId, exact);
   return query.first<{ id: string; name: string }>();
 }
 
