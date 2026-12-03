@@ -1,0 +1,129 @@
+---
+// Private (signed in only): not on the public allowlist in
+// src/lib/server/auth/routes.ts. The product catalog, shown as "Inventaire".
+// Zero JS for now: one GET form searches, and its "Créer" button posts the
+// same field back here.
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import {
+  handleInventoryPost,
+  type FormOutcome,
+} from "../../lib/server/catalog/forms";
+import { listProducts } from "../../lib/server/catalog/products";
+
+let invalid: Extract<FormOutcome, { kind: "invalid" }> | null = null;
+
+if (Astro.request.method === "POST") {
+  const outcome = await handleInventoryPost(Astro.request, env.DB, Date.now());
+  if (outcome.kind === "redirect") return Astro.redirect(outcome.location, 303);
+  if (outcome.kind === "status") {
+    return new Response(null, { status: outcome.status });
+  }
+  invalid = outcome;
+  Astro.response.status = 422;
+}
+
+const products = await listProducts(env.DB);
+const query = invalid?.value ?? Astro.url.searchParams.get("q") ?? "";
+---
+
+<Base title="Inventaire">
+  <main>
+    <p>
+      <a href="/liste">← Liste</a>
+    </p>
+    <h1>Inventaire</h1>
+
+    <form method="get" class="find">
+      <label for="q">Rechercher ou ajouter</label>
+      <input
+        id="q"
+        name="q"
+        type="search"
+        value={query}
+        autocomplete="off"
+        autocapitalize="sentences"
+        aria-invalid={invalid ? "true" : undefined}
+        aria-describedby={invalid ? "q-error" : undefined}
+      />
+      {invalid && (
+        <p id="q-error" class="error" role="alert">
+          {invalid.message}
+          {invalid.existing && (
+            <>
+              {" "}
+              <a href={`/inventaire/${invalid.existing.id}`}>
+                Ouvrir « {invalid.existing.name} »
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      <div class="actions">
+        <!-- First, so Enter searches rather than creates. -->
+        <button type="submit">Rechercher</button>
+        <button
+          type="submit"
+          formmethod="post"
+          name="intent"
+          value="create"
+          class="create"
+        >
+          Créer
+        </button>
+      </div>
+    </form>
+
+    {products.length === 0 ? (
+      <p class="empty">L’inventaire est vide.</p>
+    ) : (
+      <ul class="products">
+        {products.map((product) => (
+          <li>
+            <a href={`/inventaire/${product.id}`}>
+              <span class="name">{product.name}</span>
+              {product.variants.length > 0 && (
+                <span class="variants">
+                  {product.variants.map((v) => v.name).join(" · ")}
+                </span>
+              )}
+            </a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </main>
+</Base>
+
+<style>
+  main {
+    max-width: 40rem;
+  }
+
+  .actions {
+    display: flex;
+    gap: calc(var(--space) / 2);
+  }
+
+  .products {
+    list-style: none;
+    margin: var(--space) 0 0;
+    padding: 0;
+  }
+
+  .products a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 2.75rem;
+    padding: 0.25rem 0;
+    border-bottom: 1px solid #e6dfd3;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .variants {
+    font-size: 0.875rem;
+    color: #6b6257;
+  }
+</style>
