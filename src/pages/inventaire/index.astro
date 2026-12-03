@@ -12,6 +12,7 @@ import {
   type FormOutcome,
 } from "../../lib/server/catalog/forms";
 import { listProducts } from "../../lib/server/catalog/products";
+import { cleanName } from "../../lib/normalize";
 import { canCreate, matchesQuery } from "../../lib/search";
 
 let invalid: Extract<FormOutcome, { kind: "invalid" }> | null = null;
@@ -87,7 +88,7 @@ const offerCreate = canCreate(
           class="create"
           hidden={!offerCreate}
         >
-          Créer « {query.trim()} »
+          Créer « {cleanName(query)} »
         </button>
       </div>
     </form>
@@ -115,7 +116,7 @@ const offerCreate = canCreate(
       </ul>
     )}
     <p class="empty no-match" hidden={!noMatch}>
-      Aucun produit ne correspond à « {query.trim()} ».
+      Aucun produit ne correspond à « {cleanName(query)} ».
     </p>
   </main>
 </Base>

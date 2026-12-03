@@ -454,3 +454,70 @@ test.describe("product variants", () => {
     ).toBeVisible();
   });
 });
+
+test.describe("inventaire live filter, rough use", () => {
+  test.beforeEach(async ({ context, baseURL }) => {
+    await signIn(context, baseURL!);
+  });
+
+  test("long fast typing raises no error and the links still carry it", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Sucre glace");
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("/inventaire");
+    const field = page.getByLabel("Rechercher ou ajouter");
+
+    // Well over a hundred keystrokes, as when holding Backspace.
+    for (let i = 0; i < 6; i++) {
+      await field.pressSequentially("abcdefghijklmnopqrst");
+      await field.fill("");
+    }
+    await field.pressSequentially("sucre gl");
+    await page.getByRole("link", { name: "Sucre glace" }).click();
+    await page.getByRole("link", { name: "← Inventaire" }).click();
+
+    await expect(page).toHaveURL("/inventaire?q=sucre+gl");
+    expect(errors).toEqual([]);
+  });
+
+  test("filters what was typed before the script arrived", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Fleur de sel");
+    await addProduct(page.request, baseURL!, "Fécule de maïs");
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/_astro/*.js", async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await page.goto("/inventaire", { waitUntil: "commit" });
+    await page.getByLabel("Rechercher ou ajouter").fill("fleur de");
+    release();
+
+    await expect(
+      page.getByRole("link", { name: "Fécule de maïs" }),
+    ).toBeHidden();
+    await expect(
+      page.getByRole("link", { name: "Fleur de sel" }),
+    ).toBeVisible();
+  });
+
+  test("offers to create the name as it will be stored", async ({ page }) => {
+    await page.goto("/inventaire");
+
+    await page
+      .getByLabel("Rechercher ou ajouter")
+      .pressSequentially("  Crème   fouettée ");
+
+    // Exact text: accessible names collapse spaces, which would hide the bug.
+    const create = page.locator("button.create");
+    await expect(create).toBeVisible();
+    expect(await create.textContent()).toBe("Créer « Crème fouettée »");
+  });
+});
