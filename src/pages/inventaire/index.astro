@@ -13,7 +13,14 @@ import {
 } from "../../lib/server/catalog/forms";
 import { listProducts } from "../../lib/server/catalog/products";
 import { cleanName } from "../../lib/normalize";
-import { canCreate, matchesQuery } from "../../lib/search";
+import {
+  canCreate,
+  limitQuery,
+  matchesWords,
+  MAX_QUERY_LENGTH,
+  queryWords,
+  searchKeys,
+} from "../../lib/search";
 
 let invalid: Extract<FormOutcome, { kind: "invalid" }> | null = null;
 
@@ -28,13 +35,19 @@ if (Astro.request.method === "POST") {
 }
 
 const products = await listProducts(env.DB);
-const query = invalid?.value ?? Astro.url.searchParams.get("q") ?? "";
+const query = limitQuery(
+  invalid?.value ?? Astro.url.searchParams.get("q") ?? "",
+);
+const words = queryWords(query);
 const rows = products.map((product) => ({
   ...product,
-  shown: matchesQuery(query, {
-    name: product.name,
-    variants: product.variants.map((v) => v.name),
-  }),
+  shown: matchesWords(
+    words,
+    searchKeys({
+      name: product.name,
+      variants: product.variants.map((v) => v.name),
+    }),
+  ),
 }));
 // Row links carry the search, so the product page can link back to it.
 const search = query ? `?${new URLSearchParams({ q: query })}` : "";
@@ -59,6 +72,7 @@ const offerCreate = canCreate(
         name="q"
         type="search"
         value={query}
+        maxlength={MAX_QUERY_LENGTH}
         autocomplete="off"
         autocapitalize="sentences"
         aria-invalid={invalid ? "true" : undefined}

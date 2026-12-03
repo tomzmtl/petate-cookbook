@@ -9,14 +9,42 @@ export interface Searchable {
 }
 
 /**
+ * The most of a query the inventaire reads, in characters. Bounds the work
+ * one request can cause, and what the page repeats in each row's link.
+ */
+export const MAX_QUERY_LENGTH = 200;
+
+/** The query cut to MAX_QUERY_LENGTH characters (code points). */
+export function limitQuery(query: string): string {
+  const characters = [...query];
+  return characters.length <= MAX_QUERY_LENGTH
+    ? query
+    : characters.slice(0, MAX_QUERY_LENGTH).join("");
+}
+
+/** The query's words, without accents or capitals: computed once per query. */
+export function queryWords(query: string): string[] {
+  return nameKey(query).split(" ").filter(Boolean);
+}
+
+/** What a product is searched by: computed once per product. */
+export function searchKeys(product: Searchable): string[] {
+  return [product.name, ...product.variants].map(nameKey);
+}
+
+/** Whether every word appears in one of the keys. No words match anything. */
+export function matchesWords(words: string[], keys: string[]): boolean {
+  return words.every((word) => keys.some((key) => key.includes(word)));
+}
+
+/**
  * Whether every word of the query appears, ignoring accents and capitals, in
  * the product's name or in one of its variants. "olives kal" matches Olives
- * (variant kalamata). An empty query matches everything.
+ * (variant kalamata). An empty query matches everything. To match many
+ * products, use queryWords and searchKeys once each, then matchesWords.
  */
 export function matchesQuery(query: string, product: Searchable): boolean {
-  const words = nameKey(query).split(" ").filter(Boolean);
-  const keys = [product.name, ...product.variants].map(nameKey);
-  return words.every((word) => keys.some((key) => key.includes(word)));
+  return matchesWords(queryWords(query), searchKeys(product));
 }
 
 /**

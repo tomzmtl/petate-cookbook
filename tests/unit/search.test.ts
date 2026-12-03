@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canCreate, matchesQuery } from "../../src/lib/search";
+import {
+  canCreate,
+  limitQuery,
+  matchesQuery,
+  matchesWords,
+  MAX_QUERY_LENGTH,
+  queryWords,
+  searchKeys,
+} from "../../src/lib/search";
 
 const olives = { name: "Olives", variants: ["vertes", "noires", "kalamata"] };
 const creme = { name: "Crème", variants: [] };
@@ -73,5 +81,40 @@ describe("canCreate", () => {
 
   it("offers anything in an empty catalog", () => {
     expect(canCreate("Miel", [])).toBe(true);
+  });
+});
+
+describe("queryWords and searchKeys, for matching many products", () => {
+  it("normalise the query and the product once, with the same result as matchesQuery", () => {
+    const words = queryWords("  OLIVES  Kal ");
+    const keys = searchKeys(olives);
+
+    expect(words).toEqual(["olives", "kal"]);
+    expect(keys).toEqual(["olives", "vertes", "noires", "kalamata"]);
+    expect(matchesWords(words, keys)).toBe(true);
+    expect(matchesWords(queryWords("olives xyz"), keys)).toBe(false);
+  });
+
+  it("match everything with no words", () => {
+    expect(matchesWords(queryWords("   "), searchKeys(creme))).toBe(true);
+  });
+});
+
+describe("limitQuery", () => {
+  it("leaves a query up to the limit as it is", () => {
+    const query = "a".repeat(MAX_QUERY_LENGTH);
+    expect(limitQuery(query)).toBe(query);
+    expect(limitQuery("Crème")).toBe("Crème");
+  });
+
+  it("cuts a longer query to the limit", () => {
+    expect(limitQuery("a".repeat(8000))).toBe("a".repeat(MAX_QUERY_LENGTH));
+  });
+
+  it("counts characters, never cutting an emoji in half", () => {
+    const egg = "\u{1F95A}";
+    expect(limitQuery(egg.repeat(MAX_QUERY_LENGTH + 5))).toBe(
+      egg.repeat(MAX_QUERY_LENGTH),
+    );
   });
 });

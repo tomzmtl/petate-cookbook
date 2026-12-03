@@ -1,6 +1,7 @@
 // What the inventaire pages do with a form post. The pages only turn the
 // outcome into a response, so the rules are testable without rendering.
 import { MAX_NAME_LENGTH, type NameProblem } from "../../normalize";
+import { limitQuery } from "../../search";
 import { readForm } from "../form";
 import { createProduct, deleteProduct, renameProduct } from "./products";
 import {
@@ -61,7 +62,7 @@ export async function handleProductPost(
 ): Promise<FormOutcome> {
   const form = await readForm(request);
   if ("status" in form) return { kind: "status", status: form.status };
-  const q = new URL(request.url).searchParams.get("q");
+  const q = limitQuery(new URL(request.url).searchParams.get("q") ?? "");
   const withSearch = (path: string) =>
     q ? `${path}?${new URLSearchParams({ q })}` : path;
   const backToProduct: FormOutcome = {

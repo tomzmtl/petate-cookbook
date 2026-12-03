@@ -2,7 +2,7 @@
 // and applied the same rules for ?q=; this re-applies them on each keystroke.
 // Served as a file from /_astro/ (never inline: the CSP forbids that).
 import { cleanName } from "../lib/normalize";
-import { canCreate, matchesQuery } from "../lib/search";
+import { canCreate, matchesWords, queryWords, searchKeys } from "../lib/search";
 
 // Safari refuses history.replaceState after about a hundred calls in a short
 // time, so the URL follows the typing only once it pauses.
@@ -14,20 +14,20 @@ const create = document.querySelector<HTMLButtonElement>("button.create");
 const noMatch = document.querySelector<HTMLElement>(".no-match");
 const rows = [
   ...document.querySelectorAll<HTMLElement>(".products li[data-name]"),
-].map((row) => ({
-  row,
-  product: {
-    name: row.dataset.name ?? "",
-    variants: JSON.parse(row.dataset.variants ?? "[]") as string[],
-  },
-}));
-const names = rows.map(({ product }) => product.name);
+].map((row) => {
+  const name = row.dataset.name ?? "";
+  const variants = JSON.parse(row.dataset.variants ?? "[]") as string[];
+  // Normalised once here, not on every keystroke.
+  return { row, name, keys: searchKeys({ name, variants }) };
+});
+const names = rows.map(({ name }) => name);
 let urlTimer: ReturnType<typeof setTimeout> | undefined;
 
 function apply(query: string) {
+  const words = queryWords(query);
   let anyShown = false;
-  for (const { row, product } of rows) {
-    row.hidden = !matchesQuery(query, product);
+  for (const { row, keys } of rows) {
+    row.hidden = !matchesWords(words, keys);
     anyShown ||= !row.hidden;
   }
   const typed = cleanName(query);

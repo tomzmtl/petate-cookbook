@@ -199,6 +199,26 @@ describe("handleProductPost", () => {
     });
   });
 
+  it("carries at most 200 characters of the search back", async () => {
+    const product = await given("Lait");
+
+    const outcome = await handleProductPost(
+      postTo(
+        product.id,
+        { intent: "rename", name: "Lait entier" },
+        `?q=${"l".repeat(5000)}`,
+      ),
+      env.DB,
+      product.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "redirect",
+      location: `/inventaire/${product.id}?q=${"l".repeat(200)}`,
+    });
+  });
+
   it("refuses a duplicate name, keeping what was typed", async () => {
     const creme = await given("Crème");
     const product = await given("Lait");

@@ -209,6 +209,31 @@ test.describe("inventaire search without JavaScript", () => {
     }
   });
 
+  test("reads at most 200 characters of a search", async ({
+    page,
+    baseURL,
+  }) => {
+    // A long ?q= costs work on every row, and every row's link repeats it.
+    const id = await addProduct(page.request, baseURL!, "Graines de pavot");
+    const long = "pavot".repeat(1600);
+
+    for (const path of ["/inventaire", `/inventaire/${id}`]) {
+      const html = await (await page.request.get(`${path}?q=${long}`)).text();
+
+      expect(html, path).toContain("pavot".repeat(40));
+      expect(html, path).not.toContain("pavot".repeat(40) + "p");
+    }
+    // Cut at 200, the words still filter as typed.
+    const words = "graines pavot ".repeat(700);
+    await page.goto(`/inventaire?q=${encodeURIComponent(words)}`);
+    await expect(page.getByLabel("Rechercher ou ajouter")).toHaveValue(
+      words.slice(0, 200),
+    );
+    await expect(
+      page.getByRole("link", { name: "Graines de pavot" }),
+    ).toBeVisible();
+  });
+
   test("offers no Create button before anything is typed", async ({ page }) => {
     await page.goto("/inventaire");
 

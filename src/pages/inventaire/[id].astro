@@ -11,6 +11,7 @@ import {
   type FormOutcome,
 } from "../../lib/server/catalog/forms";
 import { getProduct } from "../../lib/server/catalog/products";
+import { limitQuery } from "../../lib/search";
 
 const id = Astro.params.id ?? "";
 let invalid: Extract<FormOutcome, { kind: "invalid" }> | null = null;
@@ -37,7 +38,7 @@ if (Astro.request.method === "POST") {
 const product = await getProduct(env.DB, id);
 if (!product) Astro.response.status = 404;
 
-const q = Astro.url.searchParams.get("q") ?? "";
+const q = limitQuery(Astro.url.searchParams.get("q") ?? "");
 const search = q ? `?${new URLSearchParams({ q })}` : "";
 const backUrl = `/inventaire${search}`;
 const productUrl = `/inventaire/${id}${search}`;
