@@ -114,7 +114,11 @@ export async function renameVariant(
   }
 }
 
-/** Deletes a variant and closes the gap it leaves in the numbering. */
+/**
+ * Deletes a variant and closes the gap it leaves in the numbering. Safe to
+ * run twice at once (a double-tap): the renumbering doesn't depend on what
+ * was read before the batch.
+ */
 export async function deleteVariant(
   db: D1Database,
   productId: string,
@@ -128,13 +132,10 @@ export async function deleteVariant(
     .first<{ position: number }>();
   if (!row) return { ok: false, reason: "not-found" };
   await db.batch([
-    db.prepare("DELETE FROM product_variants WHERE id = ?").bind(variantId),
     db
-      .prepare(
-        `UPDATE product_variants SET position = position - 1
-         WHERE product_id = ? AND position > ?`,
-      )
-      .bind(productId, row.position),
+      .prepare("DELETE FROM product_variants WHERE id = ? AND product_id = ?")
+      .bind(variantId, productId),
+    renumber(db, productId),
   ]);
   return { ok: true };
 }
@@ -171,8 +172,28 @@ export async function moveVariant(
   await db.batch([
     setPosition.bind(target, now, variantId),
     setPosition.bind(row.position, now, neighbour.id),
+    renumber(db, productId),
   ]);
   return { ok: true };
+}
+
+/**
+ * Numbers the product's variants 0..n-1 in their current order, ties broken
+ * by id. Run in the same batch as every delete and move, so a gap or a tie
+ * left by concurrent requests is repaired by the next change.
+ */
+function renumber(db: D1Database, productId: string): D1PreparedStatement {
+  return db
+    .prepare(
+      `UPDATE product_variants SET position = ranked.rank
+       FROM (
+         SELECT id, ROW_NUMBER() OVER (ORDER BY position, id) - 1 AS rank
+         FROM product_variants WHERE product_id = ?
+       ) AS ranked
+       WHERE product_variants.id = ranked.id
+         AND product_variants.position != ranked.rank`,
+    )
+    .bind(productId);
 }
 
 /** The product's variants in order, or null if the product doesn't exist. */

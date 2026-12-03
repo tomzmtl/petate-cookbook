@@ -191,6 +191,19 @@ describe("deleteVariant", () => {
     expect(await positions(olives.id)).toEqual([0, 1]);
   });
 
+  it("survives a double-tap: two deletes at once leave the numbering intact", async () => {
+    const olives = await given("Olives", ["a", "b", "c", "d"]);
+    const b = olives.variants[1].id;
+
+    await Promise.all([
+      deleteVariant(env.DB, olives.id, b),
+      deleteVariant(env.DB, olives.id, b),
+    ]);
+
+    expect(await variantNames(olives.id)).toEqual(["a", "c", "d"]);
+    expect(await positions(olives.id)).toEqual([0, 1, 2]);
+  });
+
   it("puts a variant added after a deletion last", async () => {
     const olives = await given("Olives", ["vertes", "noires"]);
     await deleteVariant(env.DB, olives.id, olives.variants[0].id);
@@ -248,6 +261,33 @@ describe("moveVariant", () => {
 
     expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
     expect(await positions(olives.id)).toEqual([0, 1]);
+  });
+
+  it("survives a double-tap: two moves at once move it once", async () => {
+    const olives = await given("Olives", ["a", "b", "c"]);
+    const c = olives.variants[2].id;
+
+    await Promise.all([
+      moveVariant(env.DB, olives.id, c, "up", LATER),
+      moveVariant(env.DB, olives.id, c, "up", LATER),
+    ]);
+
+    expect(await positions(olives.id)).toEqual([0, 1, 2]);
+    expect(await variantNames(olives.id)).toContain("c");
+  });
+
+  it("repairs numbering that has a gap or a tie", async () => {
+    const olives = await given("Olives", ["a", "b", "c", "d"]);
+    await env.DB.prepare(
+      "UPDATE product_variants SET position = 5 WHERE id IN (?, ?)",
+    )
+      .bind(olives.variants[2].id, olives.variants[3].id)
+      .run();
+
+    await moveVariant(env.DB, olives.id, olives.variants[1].id, "up", LATER);
+
+    expect(await positions(olives.id)).toEqual([0, 1, 2, 3]);
+    expect((await variantNames(olives.id)).slice(0, 2)).toEqual(["b", "a"]);
   });
 
   it("only touches the product's own variants", async () => {
