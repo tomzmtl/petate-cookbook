@@ -267,19 +267,30 @@ describe("handleProductPost", () => {
     expect(outcome).toEqual({ kind: "redirect", location: "/inventaire" });
   });
 
-  it.each(["rename", "delete"])(
-    "answers 404 to %s on an unknown product",
-    async (intent) => {
-      const outcome = await handleProductPost(
-        postTo("inconnu", { intent, name: "Lait" }),
-        env.DB,
-        "inconnu",
-        NOW,
-      );
+  it("answers 404 to a rename of an unknown product", async () => {
+    const outcome = await handleProductPost(
+      postTo("inconnu", { intent: "rename", name: "Lait" }),
+      env.DB,
+      "inconnu",
+      NOW,
+    );
 
-      expect(outcome).toEqual({ kind: "status", status: 404 });
-    },
-  );
+    expect(outcome).toEqual({ kind: "status", status: 404 });
+  });
+
+  it("goes back to the list when the product is already deleted (a double-tap)", async () => {
+    const outcome = await handleProductPost(
+      postTo("inconnu", { intent: "delete" }, "?q=lait&supprimer"),
+      env.DB,
+      "inconnu",
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "redirect",
+      location: "/inventaire?q=lait",
+    });
+  });
 
   it("answers 400 to an unknown intent", async () => {
     const product = await given("Lait");

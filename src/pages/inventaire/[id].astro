@@ -23,11 +23,15 @@ if (Astro.request.method === "POST") {
     Date.now(),
   );
   if (outcome.kind === "redirect") return Astro.redirect(outcome.location, 303);
-  if (outcome.kind === "status") {
+  // A product that's gone falls through to the "Produit introuvable." page
+  // below rather than a blank one; only malformed posts get an empty answer.
+  if (outcome.kind === "status" && outcome.status !== 404) {
     return new Response(null, { status: outcome.status });
   }
-  invalid = outcome;
-  Astro.response.status = 422;
+  if (outcome.kind === "invalid") {
+    invalid = outcome;
+    Astro.response.status = 422;
+  }
 }
 
 const product = await getProduct(env.DB, id);

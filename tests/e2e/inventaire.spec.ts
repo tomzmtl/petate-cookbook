@@ -252,6 +252,39 @@ test.describe("product page", () => {
     await expect(page.getByText("Produit introuvable.")).toBeVisible();
   });
 
+  test("shows the not-found page, not a blank one, when a post targets a gone product", async ({
+    page,
+    baseURL,
+  }) => {
+    const response = await page.request.post("/inventaire/inconnu", {
+      headers: { Origin: baseURL! },
+      form: { intent: "rename", name: "Lait" },
+      maxRedirects: 0,
+    });
+
+    expect(response.status()).toBe(404);
+    expect(await response.text()).toContain("Produit introuvable.");
+  });
+
+  test("a double-tapped delete lands on the list", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await addProduct(page.request, baseURL!, "Mélasse");
+    const remove = () =>
+      page.request.post(`/inventaire/${id}?supprimer`, {
+        headers: { Origin: baseURL! },
+        form: { intent: "delete" },
+        maxRedirects: 0,
+      });
+
+    await remove();
+    const second = await remove();
+
+    expect(second.status()).toBe(303);
+    expect(second.headers()["location"]).toBe("/inventaire");
+  });
+
   test("renames the product", async ({ page, baseURL }) => {
     const id = await addProduct(page.request, baseURL!, "Lait d'amande");
     await page.goto(`/inventaire/${id}`);

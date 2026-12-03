@@ -79,8 +79,8 @@ export async function handleProductPost(
       return invalidName(result, value, { field: "name", linkExisting: true });
     }
     case "delete": {
-      const result = await deleteProduct(db, id);
-      if (!result.ok) return { kind: "status", status: 404 };
+      // Already gone (a double-tap, another tab) is what was asked for.
+      await deleteProduct(db, id);
       return { kind: "redirect", location: withSearch("/inventaire") };
     }
     case "add-variant": {
