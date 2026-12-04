@@ -440,7 +440,9 @@ test.describe("liste: reordering", () => {
     page,
     baseURL,
   }) => {
-    const names = ["Position essai A", "Position essai B", "Position essai C"];
+    // Unique per repeat, so --repeat-each can be used to chase flakiness.
+    const tag = `Position essai ${test.info().repeatEachIndex}`;
+    const names = [`${tag} A`, `${tag} B`, `${tag} C`];
     for (const name of names) {
       await putOnList(
         page,
@@ -789,6 +791,9 @@ test.describe("liste: the home-screen app", () => {
 
 /** Drags with the mouse from the middle of one element to another's top edge. */
 async function mouseDrag(page: Page, from: Locator, to: Locator) {
+  // The mouse works in screen coordinates: both ends must be on screen.
+  await to.scrollIntoViewIfNeeded();
+  await from.scrollIntoViewIfNeeded();
   const start = (await from.boundingBox())!;
   const end = (await to.boundingBox())!;
   await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
@@ -802,6 +807,8 @@ async function mouseDrag(page: Page, from: Locator, to: Locator) {
  * iPhone sends them. Playwright's own mouse only sends "mouse" ones.
  */
 async function touchDrag(from: Locator, to: Locator) {
+  await to.scrollIntoViewIfNeeded();
+  await from.scrollIntoViewIfNeeded();
   const start = (await from.boundingBox())!;
   const end = (await to.boundingBox())!;
   await from.evaluate(
