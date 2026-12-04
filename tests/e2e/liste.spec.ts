@@ -403,6 +403,41 @@ test.describe("liste: reordering", () => {
     expect(errors).toEqual([]);
   });
 
+  test("after a drag, a new variant shows at once next to its product", async ({
+    page,
+    baseURL,
+  }) => {
+    const names = ["Position essai A", "Position essai B", "Position essai C"];
+    for (const name of names) {
+      await putOnList(
+        page,
+        baseURL!,
+        await addProduct(page.request, baseURL!, name, ["variante"]),
+      );
+    }
+    await page.goto("/liste");
+    const moved = page.waitForResponse("**/api/liste/deplacer");
+    await mouseDrag(page, handle(page, names[2]), row(page, names[0]));
+    expect((await moved).status()).toBe(200);
+    // Adds are held: what shows is the phone's own guess.
+    await page.route("**/api/liste/entrees", () => {});
+
+    // Tap the field first, as a person would: after a drop, dnd-kit hands
+    // the focus back to the dragged item's handle.
+    const field = page.getByLabel("Ajouter un article");
+    await field.click();
+    await field.pressSequentially(names[2]);
+    await results(page)
+      .getByRole("listitem")
+      .filter({ hasText: names[2] })
+      .getByRole("button", { name: "variante" })
+      .click();
+
+    await expect
+      .poll(() => mine(page, "À acheter", [...names, `${names[2]} · variante`]))
+      .toEqual([names[2], `${names[2]} · variante`, names[0], names[1]]);
+  });
+
   test("dragging a handle with a finger reorders", async ({
     page,
     baseURL,

@@ -11,6 +11,7 @@ import {
   moveProduct,
   pairKey,
   setPairInCart,
+  withPositions,
 } from "../lib/list/optimistic";
 import type { Move } from "../lib/list/order";
 import type { CatalogItem, ListEntry, ListState } from "../lib/list/types";
@@ -68,6 +69,7 @@ export function useListSync(initial: ListState) {
           s.server = result.data.entries;
           const product = result.data.product;
           if (product) s.catalog = [...s.catalog, product].sort(alphabetical);
+          s.catalog = withPositions(s.catalog, s.server);
           s.message = null;
         } else if (result?.status === 401) {
           window.location.assign(SIGN_IN);

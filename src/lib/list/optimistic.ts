@@ -90,6 +90,29 @@ export function moveProduct(entries: ListEntry[], move: Move): ListEntry[] {
   return [...rest.slice(0, at), ...moving, ...rest.slice(at), ...cart(entries)];
 }
 
+/**
+ * The catalog with each listed product's store position taken from the
+ * list, which the server's answers keep up to date (after a drag, say), so
+ * a new entry's guessed place matches. Returns the same catalog when
+ * nothing changed.
+ */
+export function withPositions(
+  catalog: CatalogItem[],
+  entries: ListEntry[],
+): CatalogItem[] {
+  const positions = new Map(entries.map((e) => [e.productId, e.position]));
+  let changed = false;
+  const next = catalog.map((product) => {
+    const position = positions.get(product.id);
+    if (position === undefined || position === product.position) {
+      return product;
+    }
+    changed = true;
+    return { ...product, position };
+  });
+  return changed ? next : catalog;
+}
+
 const toBuy = (entries: ListEntry[]) => entries.filter((e) => !e.inCart);
 const cart = (entries: ListEntry[]) => entries.filter((e) => e.inCart);
 

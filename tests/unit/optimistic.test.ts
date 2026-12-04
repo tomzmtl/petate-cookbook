@@ -5,6 +5,7 @@ import {
   moveProduct,
   pairKey,
   setPairInCart,
+  withPositions,
 } from "../../src/lib/list/optimistic";
 import type { CatalogItem, ListEntry } from "../../src/lib/list/types";
 
@@ -202,5 +203,24 @@ describe("moveProduct", () => {
     expect(
       moveProduct(list, { productId: "lait", after: "inconnu", before: null }),
     ).toEqual(list);
+  });
+});
+
+describe("withPositions", () => {
+  it("takes each listed product's store position from the list", () => {
+    // Olives was dragged to the top: the server's answer says "0".
+    const entries = [{ ...entry("olives"), position: "0" }, entry("pain")];
+
+    const next = withPositions(CATALOG, entries);
+
+    expect(next.map((p) => [p.id, p.position])).toEqual([
+      ["lait", "a"],
+      ["olives", "0"],
+      ["pain", "c"],
+    ]);
+  });
+
+  it("returns the same catalog when nothing moved", () => {
+    expect(withPositions(CATALOG, [entry("lait")])).toBe(CATALOG);
   });
 });
