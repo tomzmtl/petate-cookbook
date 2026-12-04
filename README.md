@@ -7,7 +7,8 @@ A personal cookbook and shopping list, used from a kitchen iPad and a phone. The
 - [Astro](https://astro.build) with the `@astrojs/cloudflare` adapter, served by a Cloudflare Worker
 - Cloudflare D1 (SQLite) for data, with migrations in `migrations/`
 - One owner, one passphrase: PBKDF2 hash, HMAC-signed session cookie, no accounts
-- Vitest (inside workerd, plus a Node project for the scripts) and Playwright (WebKit, iPad viewport)
+- React for the shopping list, hydrated from a JSON block in the page rather than as an Astro island, so the strict CSP needs no inline script
+- Vitest (inside workerd, plus a Node project for the scripts) and Playwright (WebKit, iPad and iPhone viewports)
 
 ## Local setup
 
@@ -38,6 +39,8 @@ npm run dev
 
 The dev server reads `.dev.vars` when it starts: restart it after changing a secret.
 
+React components don't hot-reload in dev (no Fast Refresh, see `astro.config.mjs`): saving one reloads the page. The shopping list is at http://localhost:4321/liste; it can be added to a phone's home screen as "Apisserie".
+
 ## Tests
 
 ```sh
@@ -47,6 +50,8 @@ npm run test:e2e    # Playwright against the built Worker
 ```
 
 The first e2e run needs the browser: `npx playwright install webkit`. The e2e suite builds the site and serves it with made-up secrets, never the ones in `.dev.vars`, and with its own local D1 in `.wrangler/e2e-state`, recreated and migrated at each run, so tests never write into the dev database.
+
+All e2e tests share that one D1 and one shopping list, so each test uses product names of its own and only looks at its own rows. `tests/e2e/liste-budget.spec.ts` fills the list with 50 entries, so it runs last, in its own Playwright project that depends on the phone tests: running that file alone runs them too, and it's skipped if one of them fails.
 
 Every page needs a deliberate access decision: a new file in `src/pages` fails `tests/unit/routes.test.ts` until it's added to the table there. Pages are private unless listed in `src/lib/server/auth/routes.ts`.
 
