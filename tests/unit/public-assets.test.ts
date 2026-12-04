@@ -17,6 +17,22 @@ describe("unexpectedAssets", () => {
     ).toEqual([]);
   });
 
+  it("accepts the home-screen app's manifest and icons", () => {
+    expect(
+      unexpectedAssets([
+        "manifest.webmanifest",
+        "icons/icon.svg",
+        "icons/apple-touch-icon.png",
+        "icons/icon-192.png",
+        "icons/icon-512.png",
+      ]),
+    ).toEqual([]);
+  });
+
+  it("flags anything else dropped in the icons folder", () => {
+    expect(unexpectedAssets(["icons/notes.txt"])).toEqual(["icons/notes.txt"]);
+  });
+
   it.each([
     ["a prerendered private page", "liste/index.html"],
     ["a data export dropped in public/", "export-liste.json"],

@@ -4,6 +4,13 @@
 const PUBLIC_FILES = new Set([
   "favicon.ico",
   "favicon.svg",
+  // The home-screen app "Apisserie" (spec/SPEC-shopping-list.md): nothing
+  // private, only the app's name, start page and icons.
+  "manifest.webmanifest",
+  "icons/icon.svg",
+  "icons/apple-touch-icon.png",
+  "icons/icon-192.png",
+  "icons/icon-512.png",
   "_headers", // Cloudflare config, not served
   ".assetsignore", // Cloudflare config, not served
 ]);

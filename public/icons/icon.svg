@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Apisserie: a basket on a solid colour. Full bleed: iOS rounds the
+       corners itself. The PNGs next to it are made from this file. -->
+  <rect width="512" height="512" fill="#4b2a6b"/>
+  <path d="M160 214 A96 96 0 0 1 352 214" fill="none" stroke="#f5c542"
+        stroke-width="28" stroke-linecap="round"/>
+  <rect x="96" y="200" width="320" height="44" rx="22" fill="#f5c542"/>
+  <path d="M128 262 H384 L362 390 Q358 412 336 412 H176 Q154 412 150 390 Z"
+        fill="#f5c542"/>
+  <path d="M208 286 V384 M256 286 V384 M304 286 V384" stroke="#4b2a6b"
+        stroke-width="18" stroke-linecap="round"/>
+</svg>

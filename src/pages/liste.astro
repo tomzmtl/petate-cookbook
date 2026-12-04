@@ -15,6 +15,13 @@ const props: ShoppingListProps = await listState(env.DB);
 ---
 
 <Base title="Liste de courses">
+  <!-- The home-screen app "Apisserie" starts here, and only this page links
+       it, so adding a public recipe page to the home screen won't. -->
+  <Fragment slot="head">
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Apisserie" />
+  </Fragment>
   <main>
     <h1>Liste de courses</h1>
     <div id="liste-root">

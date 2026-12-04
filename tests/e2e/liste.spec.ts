@@ -602,6 +602,58 @@ test.describe("liste: changes show at once", () => {
   });
 });
 
+test.describe("liste: the home-screen app", () => {
+  test("/liste links the manifest and the iPhone icon", async ({ page }) => {
+    await page.goto("/liste");
+
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+      "href",
+      "/manifest.webmanifest",
+    );
+    await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+      "href",
+      "/icons/apple-touch-icon.png",
+    );
+  });
+
+  test("the manifest opens Apisserie on /liste, standalone, with its icons", async ({
+    playwright,
+    baseURL,
+  }) => {
+    // Fetched signed out, as the browser does (no cookies for a manifest).
+    const anonymous = await playwright.request.newContext({ baseURL });
+    const response = await anonymous.get("/manifest.webmanifest");
+    expect(response.status()).toBe(200);
+    const manifest = await response.json();
+
+    expect(manifest).toMatchObject({
+      name: "Apisserie",
+      short_name: "Apisserie",
+      lang: "fr",
+      start_url: "/liste",
+      scope: "/",
+      display: "standalone",
+    });
+    const sizes = manifest.icons.map((icon: { sizes: string }) => icon.sizes);
+    expect(sizes).toEqual(expect.arrayContaining(["192x192", "512x512"]));
+    for (const src of [
+      ...manifest.icons.map((icon: { src: string }) => icon.src),
+      "/icons/apple-touch-icon.png",
+    ]) {
+      const icon = await anonymous.get(src);
+      expect(icon.status(), src).toBe(200);
+    }
+    await anonymous.dispose();
+  });
+
+  test("other pages don't link it", async ({ page }) => {
+    for (const path of ["/", "/inventaire"]) {
+      await page.goto(path);
+      await expect(page.locator('link[rel="manifest"]'), path).toHaveCount(0);
+    }
+  });
+});
+
 /** Drags with the mouse from the middle of one element to another's top edge. */
 async function mouseDrag(page: Page, from: Locator, to: Locator) {
   const start = (await from.boundingBox())!;
