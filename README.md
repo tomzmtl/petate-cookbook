@@ -10,6 +10,27 @@ A personal cookbook and shopping list, used from a kitchen iPad and a phone. The
 - React for the shopping list, hydrated from a JSON block in the page rather than as an Astro island, so the strict CSP needs no inline script
 - Vitest (inside workerd, plus a Node project for the scripts) and Playwright (WebKit, iPad and iPhone viewports)
 
+## Specs and agent instructions
+
+The specs (`spec/`), the agent instructions (`CLAUDE.md`) and the project's agent skills (`.claude/skills/`) aren't published: this repo is public, so they're gitignored here and kept in the owner's private documentation repository. Before working on the project, get them from the owner and copy them into the clone at the same paths. `spec/capability-map.md` then says which modules are built and what comes next, and `CLAUDE.md` describes the workflow and the gotchas.
+
+## Code map
+
+```
+src/pages/         Routes: public pages, /connexion, /inventaire (catalog), /liste (shopping list) and its JSON API in api/liste/
+src/layouts/       Base.astro: the HTML shell, with a "head" slot for page-specific links
+src/islands/       The shopping list's React UI, hydrated by src/scripts/shopping-list.tsx (never as an Astro island)
+src/scripts/       Browser scripts, served as files from /_astro/ (the CSP forbids inline script)
+src/lib/           Shared by server and browser, no server imports: name normalisation, search, list logic (list/)
+src/lib/server/    Server only: auth (access rules in guard.ts and routes.ts), db, catalog, list (D1 access and API handlers)
+src/middleware.ts  Applies guard.ts's access rules and security headers to every request
+src/styles/        Plain CSS
+migrations/        D1 migrations, applied in order
+public/            Static files, served before the Worker; each must be listed in scripts/lib/public-assets.mjs
+scripts/           The owner's command-line scripts (set-password) and the deploy's checks
+tests/             unit/ and integration/ (Vitest in workerd, real local D1), e2e/ (Playwright, WebKit), scripts/ (Node)
+```
+
 ## Local setup
 
 You need Node (see `engines` in `package.json`) and `openssl`. No Cloudflare account is needed to run it locally.
