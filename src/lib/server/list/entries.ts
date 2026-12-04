@@ -11,7 +11,9 @@ export type AddEntryResult =
 export type SetInCartResult = { ok: true } | { ok: false; reason: "not-found" };
 
 // The entry with its names. `v.rank` is the variant's place in its product
-// (VARIANT_ORDER, the same order the catalog shows).
+// (VARIANT_ORDER, the same order the catalog shows). Only the variants of
+// products on the list are ranked, so the work follows the list's size,
+// not the catalog's (ranks are per product, so leaving others out is safe).
 const ENTRY_COLUMNS = `
   e.id, e.product_id, p.name AS product_name,
   e.variant_id, v.name AS variant_name, e.in_cart, p.position
@@ -21,6 +23,7 @@ const ENTRY_COLUMNS = `
     SELECT id, name,
       ROW_NUMBER() OVER (PARTITION BY product_id ORDER BY ${VARIANT_ORDER}) AS rank
     FROM product_variants
+    WHERE product_id IN (SELECT product_id FROM list_entries)
   ) v ON v.id = e.variant_id`;
 
 // Matches the entry for the pair (?1 product, ?2 variant or null).
