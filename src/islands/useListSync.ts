@@ -77,6 +77,9 @@ export function useListSync(initial: ListState) {
           await load();
         } else if (result.status === 422 && hasMessage(result.body)) {
           s.message = result.body.message;
+          // The name is taken by a product this phone doesn't know yet
+          // (created on another device): catch up, so the search finds it.
+          await load();
         } else {
           s.message = FAILED;
         }

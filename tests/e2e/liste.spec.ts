@@ -174,26 +174,17 @@ test.describe("liste: a new product", () => {
     expect(errors).toEqual([]);
   });
 
-  test("shows the server's reason when it refuses the name", async ({
+  test("a name another device just created: says so, then finds it", async ({
     page,
+    baseURL,
   }) => {
-    // As when another device created the same name a moment before.
-    await page.route("/api/liste/produits", (route) =>
-      route.fulfill({
-        status: 422,
-        contentType: "application/json",
-        body: JSON.stringify({
-          reason: "duplicate",
-          message: "« Fenouil confit » existe déjà.",
-          existing: { id: "x", name: "Fenouil confit" },
-        }),
-      }),
-    );
     await page.goto("/liste");
+    await expect(page.locator("#liste-root > [data-ready]")).toBeAttached();
+    // Created elsewhere after this page loaded: the phone's catalog lacks it.
+    await addProduct(page.request, baseURL!, "Fenouil confit");
+    const field = page.getByLabel("Ajouter un article");
 
-    await page
-      .getByLabel("Ajouter un article")
-      .pressSequentially("fenouil confit");
+    await field.pressSequentially("fenouil confit");
     await page
       .getByRole("button", { name: "Ajouter « fenouil confit »" })
       .click();
@@ -201,6 +192,13 @@ test.describe("liste: a new product", () => {
     await expect(page.getByRole("alert")).toHaveText(
       "« Fenouil confit » existe déjà.",
     );
+    // The phone has caught up: the search finds it, and it can be added.
+    await field.pressSequentially("fenouil confit");
+    await expect(page.getByRole("button", { name: /^Ajouter « / })).toHaveCount(
+      0,
+    );
+    await results(page).getByRole("button", { name: "Fenouil confit" }).click();
+    await expect(row(page, "Fenouil confit")).toBeVisible();
   });
 
   test("doesn't offer to create a name the catalog already has", async ({
