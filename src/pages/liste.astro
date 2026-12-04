@@ -1,13 +1,27 @@
 ---
 // Private (signed in only): not on the public allowlist in
-// src/lib/server/auth/routes.ts. Placeholder until the shopping-list module.
+// src/lib/server/auth/routes.ts. The shopping list (spec/SPEC-shopping-list.md).
+// <ShoppingList> has no `client:` directive on purpose: Astro renders it as
+// plain HTML, and src/scripts/shopping-list.tsx hydrates it from the JSON
+// block below, so the page has no inline script and the CSP stays as it is.
 import Base from "../layouts/Base.astro";
+import ShoppingList, { type ShoppingListProps } from "../islands/ShoppingList";
+import { writeDataBlock } from "../lib/list/data-block";
+
+const props: ShoppingListProps = {};
 ---
 
 <Base title="Liste de courses">
   <main>
     <h1>Liste de courses</h1>
-    <p>La liste arrive bientôt.</p>
+    <div id="liste-root">
+      <ShoppingList {...props} />
+    </div>
+    <script
+      type="application/json"
+      id="liste-data"
+      set:html={writeDataBlock(props)}
+    ></script>
     <p>
       <a href="/inventaire">Inventaire</a>
     </p>
@@ -16,3 +30,7 @@ import Base from "../layouts/Base.astro";
     </form>
   </main>
 </Base>
+
+<script>
+  import "../scripts/shopping-list";
+</script>

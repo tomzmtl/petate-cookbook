@@ -4,7 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 // 1024×768. Tests run against the built Worker (`astro preview`), because
 // `astro dev` injects its own dev-only scripts.
 const PORT = 4322;
-const INVENTAIRE = /inventaire.*\.spec\.ts$/;
+// The pages used on the phone: the inventaire and the shopping list.
+const PHONE = /(inventaire|liste).*\.spec\.ts$/;
 // The e2e server's own local D1 (see tests/e2e/prepare-db.mjs).
 const E2E_PERSIST_DIR = ".wrangler/e2e-state";
 
@@ -18,13 +19,13 @@ export default defineConfig({
   projects: [
     {
       name: "ipad-webkit",
-      testIgnore: INVENTAIRE,
+      testIgnore: PHONE,
       use: { ...devices["iPad (gen 6) landscape"] },
     },
     {
-      // The inventaire is used on the phone.
+      // The inventaire and the list are used on the phone.
       name: "iphone-webkit",
-      testMatch: INVENTAIRE,
+      testMatch: PHONE,
       use: { ...devices["iPhone 15"] },
     },
   ],
