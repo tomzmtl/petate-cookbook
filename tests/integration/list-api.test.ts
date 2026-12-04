@@ -158,6 +158,31 @@ describe("POST /api/liste/entrees", () => {
     expect(response.status).toBe(400);
   });
 
+  it.each(["application/jsonp", "application/json-patch+json", "text/json"])(
+    "answers 400 to a body sent as %s",
+    async (type) => {
+      const lait = await given("Lait");
+
+      const response = await add(
+        { productId: lait.id },
+        { "Content-Type": type },
+      );
+
+      expect(response.status).toBe(400);
+    },
+  );
+
+  it("accepts JSON with a charset", async () => {
+    const lait = await given("Lait");
+
+    const response = await add(
+      { productId: lait.id, variantId: null },
+      { "Content-Type": "Application/JSON; charset=utf-8" },
+    );
+
+    expect(response.status).toBe(200);
+  });
+
   it("answers 413 to a body over 16 KB", async () => {
     const response = await add({
       productId: "abc",

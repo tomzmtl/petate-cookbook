@@ -5,15 +5,17 @@ const JSON_TYPE = "application/json";
 
 /**
  * The parsed body, or a status to answer with instead of an exception:
- * 400 for a body that isn't JSON (by its Content-Type or its text), 413 for
+ * 400 for a body that isn't JSON (by its media type or its text), 413 for
  * one over the limit (16 KB, as for forms).
  */
 export async function readJson(
   request: Request,
   limit = MAX_FORM_BYTES,
 ): Promise<{ body: unknown } | { status: 400 | 413 }> {
-  const type = request.headers.get("Content-Type") ?? "";
-  if (!type.toLowerCase().startsWith(JSON_TYPE)) return { status: 400 };
+  // The media type exactly, parameters (a charset) aside: not
+  // "application/jsonp" or "application/json-patch+json".
+  const type = (request.headers.get("Content-Type") ?? "").split(";")[0];
+  if (type.trim().toLowerCase() !== JSON_TYPE) return { status: 400 };
   if (Number(request.headers.get("Content-Length")) > limit) {
     return { status: 413 };
   }
