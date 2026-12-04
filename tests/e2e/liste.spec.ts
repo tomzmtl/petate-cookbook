@@ -709,6 +709,24 @@ test.describe("liste: the home-screen app", () => {
     await anonymous.dispose();
   });
 
+  test("the icons can't run script when opened on their own", async ({
+    playwright,
+    baseURL,
+  }) => {
+    const anonymous = await playwright.request.newContext({ baseURL });
+
+    for (const path of ["/icons/icon.svg", "/icons/icon-192.png"]) {
+      const headers = (await anonymous.get(path)).headers();
+      expect(headers["content-security-policy"], path).toBe(
+        "default-src 'none'",
+      );
+      expect(headers["x-content-type-options"], path).toBe("nosniff");
+    }
+    const manifest = (await anonymous.get("/manifest.webmanifest")).headers();
+    expect(manifest["x-content-type-options"]).toBe("nosniff");
+    await anonymous.dispose();
+  });
+
   test("other pages don't link it", async ({ page }) => {
     for (const path of ["/", "/inventaire"]) {
       await page.goto(path);

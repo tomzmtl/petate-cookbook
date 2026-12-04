@@ -1,0 +1,8 @@
+# Cloudflare serves public/ before the Worker, so these files don't get the
+# Worker's security headers (src/lib/server/auth/guard.ts). An SVG opened on
+# its own is a document that could run script: forbid everything there.
+/icons/*
+  Content-Security-Policy: default-src 'none'
+  X-Content-Type-Options: nosniff
+/manifest.webmanifest
+  X-Content-Type-Options: nosniff
