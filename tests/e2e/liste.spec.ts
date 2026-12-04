@@ -301,6 +301,75 @@ test.describe("liste: the cart", () => {
   });
 });
 
+test.describe("liste: emptying the cart", () => {
+  test("asks first; Annuler keeps the cart, Vider empties it and only it", async ({
+    page,
+    baseURL,
+  }) => {
+    const names = ["Vider essai A", "Vider essai B", "Vider essai C"];
+    for (const name of names) {
+      await putOnList(
+        page,
+        baseURL!,
+        await addProduct(page.request, baseURL!, name),
+      );
+    }
+    await page.goto("/liste");
+    await row(page, "Vider essai A").click();
+    await row(page, "Vider essai B").click();
+    await expect(cartRow(page, "Vider essai B")).toBeVisible();
+    const inCart = await page
+      .getByRole("list", { name: "Dans le panier" })
+      .getByRole("listitem")
+      .count();
+
+    await page.getByRole("button", { name: "Vider le panier" }).click();
+    await expect(
+      page.getByText(`Vider le panier (${inCart} articles) ?`),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Annuler" }).click();
+    await expect(cartRow(page, "Vider essai A")).toBeVisible();
+
+    await page.getByRole("button", { name: "Vider le panier" }).click();
+    await page.getByRole("button", { name: "Vider", exact: true }).click();
+
+    await expect(
+      page.getByRole("list", { name: "Dans le panier" }),
+    ).toHaveCount(0);
+    expect(await mine(page, "À acheter", names)).toEqual(["Vider essai C"]);
+    await page.reload();
+    expect(await mine(page, "À acheter", names)).toEqual(["Vider essai C"]);
+  });
+
+  test("says the list is empty only once nothing is left, cart included", async ({
+    page,
+    baseURL,
+  }) => {
+    await putOnList(
+      page,
+      baseURL!,
+      await addProduct(page.request, baseURL!, "Vider essai D"),
+    );
+    await page.goto("/liste");
+    const toBuy = page
+      .getByRole("list", { name: "À acheter" })
+      .getByRole("listitem");
+
+    // Everything into the cart: nothing left to buy, but not "empty".
+    while ((await toBuy.count()) > 0) {
+      const before = await toBuy.count();
+      await toBuy.first().click();
+      await expect(toBuy).toHaveCount(before - 1);
+    }
+    await expect(page.getByText("La liste est vide.")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Vider le panier" }).click();
+    await page.getByRole("button", { name: "Vider", exact: true }).click();
+
+    await expect(page.getByText("La liste est vide.")).toBeVisible();
+  });
+});
+
 /** The search results under the field. */
 function results(page: Page) {
   return page.getByRole("list", { name: "Résultats" });

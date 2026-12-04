@@ -9,10 +9,15 @@ import {
 import { addVariant } from "../../src/lib/server/catalog/variants";
 import {
   handleAddEntry,
+  handleClearCart,
   handleCreateProduct,
   handleSetInCart,
 } from "../../src/lib/server/list/api";
-import { addEntry, listEntries } from "../../src/lib/server/list/entries";
+import {
+  addEntry,
+  listEntries,
+  setInCart as putInCart,
+} from "../../src/lib/server/list/entries";
 
 const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
 const JSON_TYPE = { "Content-Type": "application/json" };
@@ -262,6 +267,54 @@ describe("POST /api/liste/entrees/<id>", () => {
     ["a malformed id", "a b", { inCart: true }],
   ])("answers 400 for %s", async (_, id, body) => {
     const response = await setInCart(id, body);
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("POST /api/liste/vider", () => {
+  const empty = (body: unknown) =>
+    handleClearCart(post("/api/liste/vider", body), env.DB);
+
+  async function entryFor(name: string, inCart: boolean): Promise<string> {
+    const product = await given(name);
+    const added = await addEntry(env.DB, product.id, null, NOW);
+    if (!added.ok) throw new Error("setup: couldn't add the entry");
+    if (inCart) await putInCart(env.DB, added.entry.id, true, NOW);
+    return added.entry.id;
+  }
+
+  it("deletes the cart entries it's given and answers with the list", async () => {
+    const lait = await entryFor("Lait", true);
+    const pain = await entryFor("Pain", true);
+    await entryFor("Œufs", false);
+
+    const response = await empty({ ids: [lait, pain] });
+
+    expect(response.status).toBe(200);
+    const { entries } = (await response.json()) as {
+      entries: { productName: string }[];
+    };
+    expect(entries).toEqual(await listEntries(env.DB));
+    expect(entries.map((e) => e.productName)).toEqual(["Œufs"]);
+  });
+
+  it("leaves an entry that isn't in the cart, even if it's given", async () => {
+    const oeufs = await entryFor("Œufs", false);
+
+    const response = await empty({ ids: [oeufs, crypto.randomUUID()] });
+
+    expect(response.status).toBe(200);
+    expect(await listEntries(env.DB)).toHaveLength(1);
+  });
+
+  it.each([
+    ["no ids", {}],
+    ["ids that aren't a list", { ids: "abc" }],
+    ["a malformed id", { ids: ["a b"] }],
+    ["a number as id", { ids: [1] }],
+  ])("answers 400 for %s", async (_, body) => {
+    const response = await empty(body);
 
     expect(response.status).toBe(400);
   });

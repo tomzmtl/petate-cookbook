@@ -7,7 +7,7 @@ import type { ListState } from "../../list/types";
 import { refusalMessage } from "../catalog/forms";
 import { createProduct, listProducts } from "../catalog/products";
 import { json, readJson } from "../json";
-import { addEntry, listEntries, setInCart } from "./entries";
+import { addEntry, clearCart, listEntries, setInCart } from "./entries";
 
 /** The list and the catalog its search needs: what /liste starts from. */
 export async function listState(db: D1Database): Promise<ListState> {
@@ -107,5 +107,29 @@ export async function handleSetInCart(
 
   const result = await setInCart(db, id, body.inCart, now);
   if (!result.ok) return json(404, { error: "not-found" });
+  return json(200, { entries: await listEntries(db) });
+}
+
+/**
+ * POST /api/liste/vider `{ ids }`: "Vider le panier". Deletes the entries
+ * the phone shows in the cart, and only those still in it, so an entry
+ * another device put in or took out meanwhile isn't lost.
+ */
+export async function handleClearCart(
+  request: Request,
+  db: D1Database,
+): Promise<Response> {
+  const read = await readJson(request);
+  if ("status" in read) return json(read.status, { error: read.status });
+  const body = read.body;
+  if (
+    !isObject(body) ||
+    !Array.isArray(body.ids) ||
+    !body.ids.every((id) => isId(id))
+  ) {
+    return json(400, { error: "bad-request" });
+  }
+
+  await clearCart(db, body.ids);
   return json(200, { entries: await listEntries(db) });
 }

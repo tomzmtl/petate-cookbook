@@ -94,3 +94,29 @@
   justify-self: start;
   max-width: 100%;
 }
+
+.shopping-list .cart {
+  display: grid;
+  gap: calc(var(--space) / 2);
+  justify-items: start;
+}
+
+.shopping-list .cart .entries {
+  justify-self: stretch;
+}
+
+.shopping-list .confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) / 2);
+}
+
+.shopping-list .confirm p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.shopping-list .danger {
+  color: #a4161a;
+}

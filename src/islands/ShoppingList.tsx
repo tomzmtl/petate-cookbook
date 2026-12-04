@@ -16,6 +16,8 @@ export default function ShoppingList(props: ShoppingListProps) {
   const [entries, setEntries] = useState(props.entries);
   const [catalog, setCatalog] = useState(props.catalog);
   const [message, setMessage] = useState<string | null>(null);
+  // "Vider le panier" asks first, in the page (no window.confirm).
+  const [confirmingEmpty, setConfirmingEmpty] = useState(false);
   // False on the server and in the first browser render, so both render the
   // same markup; true once React runs the page (the e2e tests wait for it).
   const [ready, setReady] = useState(false);
@@ -58,6 +60,18 @@ export default function ShoppingList(props: ShoppingListProps) {
     }
   }
 
+  async function emptyCart(ids: string[]) {
+    setConfirmingEmpty(false);
+    const result = await postJson<{ entries: ListEntry[] }>(
+      "/api/liste/vider",
+      { ids },
+    );
+    if (result.ok) {
+      setEntries(result.data.entries);
+      setMessage(null);
+    }
+  }
+
   const toBuy = entries.filter((entry) => !entry.inCart);
   const inCart = entries.filter((entry) => entry.inCart);
 
@@ -91,10 +105,40 @@ export default function ShoppingList(props: ShoppingListProps) {
               <EntryRow key={entry.id} entry={entry} onTap={toggleCart} />
             ))}
           </ul>
+          {confirmingEmpty ? (
+            <div
+              className="confirm"
+              role="group"
+              aria-labelledby="empty-question"
+            >
+              <p id="empty-question">
+                Vider le panier ({articles(inCart.length)}) ?
+              </p>
+              <button type="button" onClick={() => setConfirmingEmpty(false)}>
+                Annuler
+              </button>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => emptyCart(inCart.map((entry) => entry.id))}
+              >
+                Vider
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConfirmingEmpty(true)}>
+              Vider le panier
+            </button>
+          )}
         </section>
       )}
     </div>
   );
+}
+
+/** "1 article", "7 articles". */
+function articles(count: number): string {
+  return `${count} article${count === 1 ? "" : "s"}`;
 }
 
 /** The catalog's order: by name without accents or capitals, as on the server. */
