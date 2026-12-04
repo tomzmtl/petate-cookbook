@@ -457,8 +457,8 @@ test.describe("liste: reordering", () => {
     // Adds are held: what shows is the phone's own guess.
     await page.route("**/api/liste/entrees", () => {});
 
-    // Tap the field first, as a person would: after a drop, dnd-kit hands
-    // the focus back to the dragged item's handle.
+    // Tap the field first, as a person would: pressing the mouse on the
+    // handle moved the focus there.
     const field = page.getByLabel("Ajouter un article");
     await field.click();
     await field.pressSequentially(names[2]);
@@ -487,6 +487,30 @@ test.describe("liste: reordering", () => {
       .toEqual([b, c, a]);
     await page.reload();
     expect(await mine(page, "À acheter", [a, b, c])).toEqual([b, c, a]);
+  });
+
+  test("a finger drag leaves the search field ready for the next letters", async ({
+    page,
+    baseURL,
+  }) => {
+    // Unique per repeat, so --repeat-each can be used on it.
+    const tag = `Glisser saisie ${test.info().repeatEachIndex}`;
+    const [a, b, c] = await threeOnTheList(page, baseURL!, tag);
+    await page.goto("/liste");
+    // As after every add: the field keeps the focus, and the phone its
+    // keyboard. A finger on a handle doesn't take the focus away.
+    const field = page.getByLabel("Ajouter un article");
+    await field.click();
+
+    await touchDrag(handle(page, a), row(page, c));
+    // Typed at once: dnd-kit still listens for 50 ms after a drop.
+    await page.keyboard.type("lait");
+
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("lait");
+    await expect
+      .poll(() => mine(page, "À acheter", [a, b, c]))
+      .toEqual([b, c, a]);
   });
 
   test("dragging the row itself (not the handle) never reorders", async ({

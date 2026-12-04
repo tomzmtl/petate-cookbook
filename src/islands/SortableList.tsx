@@ -5,7 +5,6 @@ import {
   closestCenter,
   DndContext,
   KeyboardSensor,
-  PointerSensor,
   useSensor,
   useSensors,
   type Announcements,
@@ -19,6 +18,7 @@ import {
 import { dropNeighbours, type Move } from "../lib/list/order";
 import type { ListEntry } from "../lib/list/types";
 import { label, SortableEntryRow } from "./EntryRow";
+import { HandleSensor } from "./HandleSensor";
 
 interface Props {
   entries: ListEntry[];
@@ -29,7 +29,7 @@ interface Props {
 
 export default function SortableList({ entries, onTap, onMove }: Props) {
   const sensors = useSensors(
-    useSensor(PointerSensor),
+    useSensor(HandleSensor),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
