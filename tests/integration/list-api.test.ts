@@ -10,8 +10,9 @@ import { addVariant } from "../../src/lib/server/catalog/variants";
 import {
   handleAddEntry,
   handleCreateProduct,
+  handleSetInCart,
 } from "../../src/lib/server/list/api";
-import { listEntries } from "../../src/lib/server/list/entries";
+import { addEntry, listEntries } from "../../src/lib/server/list/entries";
 
 const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
 const JSON_TYPE = { "Content-Type": "application/json" };
@@ -210,6 +211,57 @@ describe("POST /api/liste/produits", () => {
     ["an array", ["Lait"]],
   ])("answers 400 for %s", async (_, body) => {
     const response = await create(body);
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("POST /api/liste/entrees/<id>", () => {
+  const setInCart = (id: string, body: unknown) =>
+    handleSetInCart(post(`/api/liste/entrees/${id}`, body), env.DB, id, NOW);
+
+  async function entryFor(name: string): Promise<string> {
+    const product = await given(name);
+    const added = await addEntry(env.DB, product.id, null, NOW);
+    if (!added.ok) throw new Error("setup: couldn't add the entry");
+    return added.entry.id;
+  }
+
+  it("puts the entry in the cart and answers with the list", async () => {
+    const id = await entryFor("Lait");
+
+    const response = await setInCart(id, { inCart: true });
+
+    expect(response.status).toBe(200);
+    const { entries } = (await response.json()) as {
+      entries: { id: string; inCart: boolean }[];
+    };
+    expect(entries).toEqual(await listEntries(env.DB));
+    expect(entries.map((e) => [e.id, e.inCart])).toEqual([[id, true]]);
+  });
+
+  it("takes it back out of the cart", async () => {
+    const id = await entryFor("Lait");
+    await setInCart(id, { inCart: true });
+
+    const response = await setInCart(id, { inCart: false });
+
+    expect(response.status).toBe(200);
+    expect((await listEntries(env.DB))[0].inCart).toBe(false);
+  });
+
+  it("answers 404 for an entry that's gone (emptied on another device)", async () => {
+    const response = await setInCart(crypto.randomUUID(), { inCart: true });
+
+    expect(response.status).toBe(404);
+  });
+
+  it.each([
+    ["no inCart", "x", {}],
+    ["inCart as a string", "x", { inCart: "true" }],
+    ["a malformed id", "a b", { inCart: true }],
+  ])("answers 400 for %s", async (_, id, body) => {
+    const response = await setInCart(id, body);
 
     expect(response.status).toBe(400);
   });

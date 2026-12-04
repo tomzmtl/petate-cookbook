@@ -65,9 +65,29 @@
 
 .shopping-list .entries li {
   display: flex;
-  align-items: center;
-  min-height: 2.75rem;
+  align-items: stretch;
   border-bottom: 1px solid var(--line);
+}
+
+/* The whole row is the tap target. */
+.shopping-list .entry {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  background: none;
+  border: none;
+  color: inherit;
+}
+
+.shopping-list .cart h2 {
+  font-size: 1rem;
+  margin: 0;
+  color: var(--muted);
+}
+
+.shopping-list .cart .entry {
+  color: var(--muted);
+  text-decoration: line-through;
 }
 
 .shopping-list .create {

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { CatalogItem, ListEntry, ListState } from "../lib/list/types";
 import { nameKey, uniqueKey } from "../lib/normalize";
 import AddField from "./AddField";
+import EntryRow from "./EntryRow";
 import { postJson } from "./api";
 
 export type ShoppingListProps = ListState;
@@ -46,7 +47,19 @@ export default function ShoppingList(props: ShoppingListProps) {
     }
   }
 
+  async function toggleCart(entry: ListEntry) {
+    const result = await postJson<{ entries: ListEntry[] }>(
+      `/api/liste/entrees/${entry.id}`,
+      { inCart: !entry.inCart },
+    );
+    if (result.ok) {
+      setEntries(result.data.entries);
+      setMessage(null);
+    }
+  }
+
   const toBuy = entries.filter((entry) => !entry.inCart);
+  const inCart = entries.filter((entry) => entry.inCart);
 
   return (
     <div className="shopping-list" data-ready={ready ? "" : undefined}>
@@ -66,19 +79,22 @@ export default function ShoppingList(props: ShoppingListProps) {
       ) : (
         <ul className="entries" aria-label="À acheter">
           {toBuy.map((entry) => (
-            <li key={entry.id}>{label(entry)}</li>
+            <EntryRow key={entry.id} entry={entry} onTap={toggleCart} />
           ))}
         </ul>
       )}
+      {inCart.length > 0 && (
+        <section className="cart" aria-labelledby="cart-title">
+          <h2 id="cart-title">Dans le panier ({inCart.length})</h2>
+          <ul className="entries" aria-label="Dans le panier">
+            {inCart.map((entry) => (
+              <EntryRow key={entry.id} entry={entry} onTap={toggleCart} />
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
-}
-
-/** "Olives · kalamata", or just "Olives". */
-function label(entry: ListEntry): string {
-  return entry.variantName
-    ? `${entry.productName} · ${entry.variantName}`
-    : entry.productName;
 }
 
 /** The catalog's order: by name without accents or capitals, as on the server. */

@@ -227,9 +227,114 @@ test.describe("liste: a new product", () => {
   });
 });
 
+test.describe("liste: the cart", () => {
+  test("a tap puts an item in the cart, crossed out; a tap brings it back in its place", async ({
+    page,
+    baseURL,
+  }) => {
+    const names = ["Panier essai A", "Panier essai B", "Panier essai C"];
+    for (const name of names) {
+      await putOnList(
+        page,
+        baseURL!,
+        await addProduct(page.request, baseURL!, name),
+      );
+    }
+    const errors = collectErrors(page);
+    await page.goto("/liste");
+
+    await row(page, "Panier essai B").click();
+
+    await expect(cartRow(page, "Panier essai B")).toBeVisible();
+    await expect(cartRow(page, "Panier essai B").getByRole("button")).toHaveCSS(
+      "text-decoration-line",
+      "line-through",
+    );
+    await expect(row(page, "Panier essai B")).toHaveCount(0);
+    expect(await mine(page, "À acheter", names)).toEqual([
+      "Panier essai A",
+      "Panier essai C",
+    ]);
+
+    await cartRow(page, "Panier essai B").click();
+
+    await expect(cartRow(page, "Panier essai B")).toHaveCount(0);
+    expect(await mine(page, "À acheter", names)).toEqual(names);
+    await page.reload();
+    expect(await mine(page, "À acheter", names)).toEqual(names);
+    expect(errors).toEqual([]);
+  });
+
+  test("shows the cart under the list, with how many are in it", async ({
+    page,
+    baseURL,
+  }) => {
+    const names = ["Panier essai D", "Panier essai E"];
+    for (const name of names) {
+      await putOnList(
+        page,
+        baseURL!,
+        await addProduct(page.request, baseURL!, name),
+      );
+    }
+    await page.goto("/liste");
+
+    await row(page, "Panier essai D").click();
+    await row(page, "Panier essai E").click();
+
+    const cart = page.getByRole("list", { name: "Dans le panier" });
+    const count = await cart.getByRole("listitem").count();
+    await expect(
+      page.getByRole("heading", { name: `Dans le panier (${count})` }),
+    ).toBeVisible();
+    // The most recently put in comes first.
+    expect(await mine(page, "Dans le panier", names)).toEqual([
+      "Panier essai E",
+      "Panier essai D",
+    ]);
+    // Below what's left to buy.
+    const listBox = await page
+      .getByRole("list", { name: "À acheter" })
+      .boundingBox();
+    const cartBox = await cart.boundingBox();
+    expect(cartBox!.y).toBeGreaterThan(listBox!.y);
+  });
+});
+
 /** The search results under the field. */
 function results(page: Page) {
   return page.getByRole("list", { name: "Résultats" });
+}
+
+/** A row of the cart, by its exact text. */
+function cartRow(page: Page, text: string) {
+  return page
+    .getByRole("list", { name: "Dans le panier" })
+    .getByRole("listitem")
+    .filter({ hasText: new RegExp(`^${escapeRegExp(text)}$`) });
+}
+
+/** This test's own rows of a section, in the order shown. */
+async function mine(page: Page, section: string, names: string[]) {
+  const texts = await page
+    .getByRole("list", { name: section })
+    .getByRole("listitem")
+    .allTextContents();
+  return texts.filter((text) => names.includes(text));
+}
+
+/** Puts a product on the list through the API, as another device would. */
+async function putOnList(
+  page: Page,
+  baseURL: string,
+  productId: string,
+  variantId: string | null = null,
+) {
+  const response = await page.request.post("/api/liste/entrees", {
+    headers: { Origin: baseURL },
+    data: { productId, variantId },
+  });
+  expect(response.status()).toBe(200);
 }
 
 /** A row of the list still to buy, by its exact text. */

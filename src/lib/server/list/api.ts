@@ -7,7 +7,7 @@ import type { ListState } from "../../list/types";
 import { refusalMessage } from "../catalog/forms";
 import { createProduct, listProducts } from "../catalog/products";
 import { json, readJson } from "../json";
-import { addEntry, listEntries } from "./entries";
+import { addEntry, listEntries, setInCart } from "./entries";
 
 /** The list and the catalog its search needs: what /liste starts from. */
 export async function listState(db: D1Database): Promise<ListState> {
@@ -85,4 +85,27 @@ export async function handleCreateProduct(
     entries: await listEntries(db),
     product: { id, name, variants },
   });
+}
+
+/**
+ * POST /api/liste/entrees/<id> `{ inCart: boolean }`: puts the entry in the
+ * cart or takes it out. Repeating it does no harm. 404 when the entry is
+ * gone (emptied from another device).
+ */
+export async function handleSetInCart(
+  request: Request,
+  db: D1Database,
+  id: string | undefined,
+  now: number,
+): Promise<Response> {
+  const read = await readJson(request);
+  if ("status" in read) return json(read.status, { error: read.status });
+  const body = read.body;
+  if (!isId(id) || !isObject(body) || typeof body.inCart !== "boolean") {
+    return json(400, { error: "bad-request" });
+  }
+
+  const result = await setInCart(db, id, body.inCart, now);
+  if (!result.ok) return json(404, { error: "not-found" });
+  return json(200, { entries: await listEntries(db) });
 }
