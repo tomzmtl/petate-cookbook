@@ -711,6 +711,102 @@ test.describe("liste: changes show at once", () => {
     await expect(row(page, "Double essai")).toBeVisible();
   });
 
+  test("a tap on an item another device deleted reloads quietly", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await addProduct(page.request, baseURL!, "Supprimé ailleurs");
+    await putOnList(page, baseURL!, id);
+    await page.goto("/liste");
+    await expect(page.locator("#liste-root > [data-ready]")).toBeAttached();
+    // Another device deletes the product, which takes it off the list.
+    const deleted = await page.request.post(`/inventaire/${id}?supprimer`, {
+      headers: { Origin: baseURL! },
+      form: { intent: "delete" },
+      maxRedirects: 0,
+    });
+    expect(deleted.status()).toBe(303);
+    const answers: number[] = [];
+    page.on("response", (response) => {
+      if (response.url().includes("/api/liste/entrees/")) {
+        answers.push(response.status());
+      }
+    });
+
+    await row(page, "Supprimé ailleurs").click();
+
+    await expect.poll(() => answers).toEqual([404]);
+    await expect(row(page, "Supprimé ailleurs")).toHaveCount(0);
+    await expect(cartRow(page, "Supprimé ailleurs")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("a drag on an out-of-date list reloads quietly to the real order", async ({
+    page,
+    baseURL,
+  }) => {
+    const names = ["Périmé A", "Périmé B", "Périmé C", "Périmé D"];
+    const ids: string[] = [];
+    for (const name of names) {
+      const id = await addProduct(page.request, baseURL!, name);
+      await putOnList(page, baseURL!, id);
+      ids.push(id);
+    }
+    await page.goto("/liste");
+    await expect(page.locator("#liste-root > [data-ready]")).toBeAttached();
+    // Another device moves C to the top: the store order is now C, A, B, D.
+    const moved = await page.request.post("/api/liste/deplacer", {
+      headers: { Origin: baseURL! },
+      data: { productId: ids[2], after: null, before: ids[0] },
+    });
+    expect(moved.status()).toBe(200);
+    const answers: number[] = [];
+    page.on("response", (response) => {
+      if (response.url().includes("/api/liste/deplacer")) {
+        answers.push(response.status());
+      }
+    });
+
+    // This phone still shows A, B, C, D: A goes between B and C, which no
+    // longer follow each other in the store.
+    await row(page, "Périmé A")
+      .getByRole("button", { name: "Déplacer Périmé A" })
+      .focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+
+    await expect.poll(() => answers).toEqual([409]);
+    await expect
+      .poll(() => mine(page, "À acheter", names))
+      .toEqual(["Périmé C", "Périmé A", "Périmé B", "Périmé D"]);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
+  test("an item tapped before its add was answered still goes in the cart", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Ajout lent");
+    await page.goto("/liste");
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/liste/entrees", async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await page.getByLabel("Ajouter un article").pressSequentially("ajout lent");
+    await results(page).getByRole("button", { name: "Ajout lent" }).click();
+    // Shown at once, but the server hasn't given it an id yet.
+    await row(page, "Ajout lent").click();
+    await expect(cartRow(page, "Ajout lent")).toBeVisible();
+    answer();
+
+    await reloadWhenSaved(page);
+    await expect(cartRow(page, "Ajout lent")).toBeVisible();
+  });
+
   test("signed out meanwhile, a change leads to the sign-in page", async ({
     page,
     baseURL,
