@@ -229,6 +229,11 @@ test.describe("inventaire search without JavaScript", () => {
     await expect(page.getByLabel("Rechercher ou ajouter")).toHaveValue(
       words.slice(0, 200),
     );
+    // And the field stops at 200 as you type.
+    await expect(page.getByLabel("Rechercher ou ajouter")).toHaveAttribute(
+      "maxlength",
+      "200",
+    );
     await expect(
       page.getByRole("link", { name: "Graines de pavot" }),
     ).toBeVisible();
@@ -244,6 +249,35 @@ test.describe("inventaire search without JavaScript", () => {
 test.describe("inventaire live filter", () => {
   test.beforeEach(async ({ context, baseURL }) => {
     await signIn(context, baseURL!);
+  });
+
+  test("finds a product by one of its variants, as the server does", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await addProduct(page.request, baseURL!, "Piments forts");
+    for (const variant of ["habanero", "cayenne"]) {
+      await page.request.post(`/inventaire/${id}`, {
+        headers: { Origin: baseURL! },
+        form: { intent: "add-variant", variant },
+      });
+    }
+    await addProduct(page.request, baseURL!, "Poivre long");
+    await page.goto("/inventaire");
+    const field = page.getByLabel("Rechercher ou ajouter");
+    const piments = page.getByRole("link", { name: /^Piments forts/ });
+    const poivre = page.getByRole("link", { name: /^Poivre long/ });
+
+    await field.pressSequentially("haban");
+    await expect(piments).toBeVisible();
+    await expect(poivre).toBeHidden();
+
+    // Words can match the name and a variant together, not a missing word.
+    await field.fill("");
+    await field.pressSequentially("piments cay");
+    await expect(piments).toBeVisible();
+    await field.pressSequentially("zz");
+    await expect(piments).toBeHidden();
   });
 
   test("ships its script as a file, never inline (the CSP forbids inline)", async ({
