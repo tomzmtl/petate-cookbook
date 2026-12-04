@@ -39,6 +39,14 @@ function isId(value: unknown): value is string {
   return typeof value === "string" && ID.test(value);
 }
 
+/**
+ * An id, or null where the field may be empty (no variant, or no neighbour
+ * at that end of the list). Absent isn't allowed: the client says which.
+ */
+function isIdOrNull(value: unknown): value is string | null {
+  return value === null || isId(value);
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -55,12 +63,9 @@ export async function handleAddEntry(
   if (!isObject(body) || !isId(body.productId)) {
     return json(400, { error: "bad-request" });
   }
-  const variantId = body.variantId ?? null;
-  if (variantId !== null && !isId(variantId)) {
-    return json(400, { error: "bad-request" });
-  }
+  if (!isIdOrNull(body.variantId)) return json(400, { error: "bad-request" });
 
-  const result = await addEntry(db, body.productId, variantId, now);
+  const result = await addEntry(db, body.productId, body.variantId, now);
   if (!result.ok) return json(404, { error: "not-found" });
   return json(200, { entries: await listEntries(db) });
 }
@@ -162,8 +167,8 @@ export async function handleMove(
   if (
     !isObject(body) ||
     !isId(body.productId) ||
-    !isNeighbour(body.after) ||
-    !isNeighbour(body.before)
+    !isIdOrNull(body.after) ||
+    !isIdOrNull(body.before)
   ) {
     return json(400, { error: "bad-request" });
   }
@@ -180,9 +185,4 @@ export async function handleMove(
       : json(409, { error: "invalid-neighbours" });
   }
   return json(200, { entries: await listEntries(db) });
-}
-
-/** A neighbour is an id or null (an end of the list); absent isn't allowed. */
-function isNeighbour(value: unknown): value is string | null {
-  return value === null || isId(value);
 }

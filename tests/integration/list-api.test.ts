@@ -90,13 +90,13 @@ describe("POST /api/liste/entrees", () => {
     expect(entries.map((e) => e.variantName)).toEqual(["kalamata"]);
   });
 
-  it("treats a missing variantId as the plain product", async () => {
+  it("answers 400 when variantId is missing (null means the plain product)", async () => {
     const lait = await given("Lait");
 
     const response = await add({ productId: lait.id });
 
-    expect(response.status).toBe(200);
-    expect(await listEntries(env.DB)).toHaveLength(1);
+    expect(response.status).toBe(400);
+    expect(await listEntries(env.DB)).toEqual([]);
   });
 
   it("adds nothing when the pair is already on the list", async () => {
