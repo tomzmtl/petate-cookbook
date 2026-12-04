@@ -459,6 +459,149 @@ test.describe("liste: reordering", () => {
   });
 });
 
+test.describe("liste: changes show at once", () => {
+  async function oneOnTheList(page: Page, baseURL: string, name: string) {
+    await putOnList(
+      page,
+      baseURL,
+      await addProduct(page.request, baseURL, name),
+    );
+  }
+
+  test("a tap moves the row before the server answers", async ({
+    page,
+    baseURL,
+  }) => {
+    await oneOnTheList(page, baseURL!, "Instant essai");
+    await page.goto("/liste");
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/liste/entrees/*", async (route) => {
+      await held;
+      await route.continue();
+    });
+
+    await row(page, "Instant essai").click();
+
+    await expect(cartRow(page, "Instant essai")).toBeVisible();
+    const saved = page.waitForResponse("**/api/liste/entrees/*");
+    answer();
+    expect((await saved).status()).toBe(200);
+    await page.reload();
+    await expect(cartRow(page, "Instant essai")).toBeVisible();
+  });
+
+  test("an add shows at once too", async ({ page, baseURL }) => {
+    await addProduct(page.request, baseURL!, "Instant ajout");
+    await page.goto("/liste");
+    await page.route("**/api/liste/entrees", () => {
+      // Never answered: the row must show anyway.
+    });
+
+    await page
+      .getByLabel("Ajouter un article")
+      .pressSequentially("instant ajout");
+    await results(page).getByRole("button", { name: "Instant ajout" }).click();
+
+    await expect(row(page, "Instant ajout")).toBeVisible();
+  });
+
+  test("a change the server refuses goes back, with a message", async ({
+    page,
+    baseURL,
+  }) => {
+    await oneOnTheList(page, baseURL!, "Refus essai");
+    await page.goto("/liste");
+    await page.route("**/api/liste/entrees/*", (route) =>
+      route.fulfill({ status: 500, body: "" }),
+    );
+
+    await row(page, "Refus essai").click();
+
+    await expect(page.getByRole("alert")).toHaveText(
+      "La modification n’a pas pu être enregistrée.",
+    );
+    await expect(row(page, "Refus essai")).toBeVisible();
+    await expect(cartRow(page, "Refus essai")).toHaveCount(0);
+  });
+
+  test("with no signal, the change goes back, with the same message", async ({
+    page,
+    baseURL,
+  }) => {
+    await oneOnTheList(page, baseURL!, "Hors ligne essai");
+    await page.goto("/liste");
+    await page.route("**/api/liste/entrees/*", (route) =>
+      route.abort("internetdisconnected"),
+    );
+
+    await row(page, "Hors ligne essai").click();
+
+    await expect(page.getByRole("alert")).toHaveText(
+      "La modification n’a pas pu être enregistrée.",
+    );
+    await expect(row(page, "Hors ligne essai")).toBeVisible();
+  });
+
+  test("a quick double tap ends where the last tap left it", async ({
+    page,
+    baseURL,
+  }) => {
+    await oneOnTheList(page, baseURL!, "Double essai");
+    await page.goto("/liste");
+    // Slow answers, so the second tap happens while the first is on its way.
+    await page.route("**/api/liste/entrees/*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.continue();
+    });
+    const answers: number[] = [];
+    page.on("response", (response) => {
+      if (response.url().includes("/api/liste/entrees/")) {
+        answers.push(response.status());
+      }
+    });
+
+    await row(page, "Double essai").click();
+    await cartRow(page, "Double essai").click();
+
+    await expect(row(page, "Double essai")).toBeVisible();
+    await expect.poll(() => answers).toEqual([200, 200]);
+    await page.reload();
+    await expect(row(page, "Double essai")).toBeVisible();
+  });
+
+  test("signed out meanwhile, a change leads to the sign-in page", async ({
+    page,
+    baseURL,
+  }) => {
+    await oneOnTheList(page, baseURL!, "Session essai");
+    await page.goto("/liste");
+    await page.route("**/api/liste/entrees/*", (route) =>
+      route.fulfill({ status: 401, body: "Unauthorized" }),
+    );
+
+    await row(page, "Session essai").click();
+
+    await expect(page).toHaveURL("/connexion?next=/liste");
+  });
+
+  test("coming back to the app shows what another device changed", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.goto("/liste");
+    await expect(page.locator("#liste-root > [data-ready]")).toBeAttached();
+
+    // Another device adds an item while this one is in the background.
+    await oneOnTheList(page, baseURL!, "Retour essai");
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+
+    await expect(row(page, "Retour essai")).toBeVisible();
+  });
+});
+
 /** Drags with the mouse from the middle of one element to another's top edge. */
 async function mouseDrag(page: Page, from: Locator, to: Locator) {
   const start = (await from.boundingBox())!;

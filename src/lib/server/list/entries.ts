@@ -14,7 +14,7 @@ export type SetInCartResult = { ok: true } | { ok: false; reason: "not-found" };
 // (VARIANT_ORDER, the same order the catalog shows).
 const ENTRY_COLUMNS = `
   e.id, e.product_id, p.name AS product_name,
-  e.variant_id, v.name AS variant_name, e.in_cart
+  e.variant_id, v.name AS variant_name, e.in_cart, p.position
   FROM list_entries e
   JOIN products p ON p.id = e.product_id
   LEFT JOIN (
@@ -162,5 +162,6 @@ function toEntry(row: Record<string, unknown>): ListEntry {
     variantId: (row.variant_id as string | null) ?? null,
     variantName: (row.variant_name as string | null) ?? null,
     inCart: row.in_cart === 1,
+    position: row.position as string,
   };
 }

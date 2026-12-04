@@ -9,6 +9,11 @@ import { createProduct, listProducts, moveProduct } from "../catalog/products";
 import { json, readJson } from "../json";
 import { addEntry, clearCart, listEntries, setInCart } from "./entries";
 
+/** GET /api/liste: what /liste starts from, to refresh it. */
+export async function handleGetList(db: D1Database): Promise<Response> {
+  return json(200, await listState(db));
+}
+
 /** The list and the catalog its search needs: what /liste starts from. */
 export async function listState(db: D1Database): Promise<ListState> {
   const [entries, products] = await Promise.all([
@@ -17,7 +22,12 @@ export async function listState(db: D1Database): Promise<ListState> {
   ]);
   return {
     entries,
-    catalog: products.map(({ id, name, variants }) => ({ id, name, variants })),
+    catalog: products.map(({ id, name, position, variants }) => ({
+      id,
+      name,
+      position,
+      variants,
+    })),
   };
 }
 
@@ -79,11 +89,11 @@ export async function handleCreateProduct(
     const { ok: _, ...refusal } = created;
     return json(422, { ...refusal, message: refusalMessage(created) });
   }
-  const { id, name, variants } = created.product;
+  const { id, name, position, variants } = created.product;
   await addEntry(db, id, null, now);
   return json(200, {
     entries: await listEntries(db),
-    product: { id, name, variants },
+    product: { id, name, position, variants },
   });
 }
 

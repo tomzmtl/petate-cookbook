@@ -11,8 +11,10 @@ import {
   handleAddEntry,
   handleClearCart,
   handleCreateProduct,
+  handleGetList,
   handleMove,
   handleSetInCart,
+  listState,
 } from "../../src/lib/server/list/api";
 import {
   addEntry,
@@ -176,11 +178,12 @@ describe("POST /api/liste/produits", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       entries: { productId: string; productName: string }[];
-      product: { id: string; name: string; variants: unknown[] };
+      product: { id: string; name: string; position: string; variants: [] };
     };
     expect(body.product).toEqual({
       id: expect.any(String),
       name: "Gingembre confit",
+      position: expect.any(String),
       variants: [],
     });
     expect(body.entries).toEqual(await listEntries(env.DB));
@@ -400,5 +403,21 @@ describe("POST /api/liste/deplacer", () => {
     const response = await move(body);
 
     expect(response.status).toBe(400);
+  });
+});
+
+describe("GET /api/liste", () => {
+  it("answers with the list and the catalog, as the page starts from", async () => {
+    const olives = await given("Olives", ["kalamata"]);
+    await given("Lait");
+    await addEntry(env.DB, olives.id, olives.variants[0].id, NOW);
+
+    const response = await handleGetList(env.DB);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(await listState(env.DB));
+    const { catalog, entries } = await listState(env.DB);
+    expect(catalog.map((p) => p.name)).toEqual(["Lait", "Olives"]);
+    expect(entries.map((e) => e.variantName)).toEqual(["kalamata"]);
   });
 });

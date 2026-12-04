@@ -81,6 +81,7 @@ describe("addEntry", () => {
         variantId: null,
         variantName: null,
         inCart: false,
+        position: lait.position,
       },
     });
     expect(await shown()).toEqual(["Lait"]);

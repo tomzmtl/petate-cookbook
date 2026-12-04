@@ -9,12 +9,20 @@ export interface ListEntry {
   variantId: string | null;
   variantName: string | null;
   inCart: boolean;
+  /**
+   * The product's place in the store order (a key that sorts as a string),
+   * so the phone can put an entry back in its place before the server says.
+   */
+  position: string;
 }
 
 /** A catalog product as the list's search needs it. */
 export interface CatalogItem {
   id: string;
   name: string;
+  /** The store order key, as on ListEntry. */
+  position: string;
+  /** In the catalog's order. */
   variants: { id: string; name: string }[];
 }
 

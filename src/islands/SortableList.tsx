@@ -23,8 +23,8 @@ import { label, SortableEntryRow } from "./EntryRow";
 interface Props {
   entries: ListEntry[];
   onTap: (entry: ListEntry) => void;
-  /** The drop, as a store-order move, with where the dragged row went. */
-  onMove: (move: Move, from: number, to: number) => void;
+  /** The drop, as a move in the store order. */
+  onMove: (move: Move) => void;
 }
 
 export default function SortableList({ entries, onTap, onMove }: Props) {
@@ -49,7 +49,7 @@ export default function SortableList({ entries, onTap, onMove }: Props) {
     const from = entries.findIndex((entry) => entry.id === active.id);
     const to = entries.findIndex((entry) => entry.id === over.id);
     const move = dropNeighbours(entries, from, to);
-    if (move) onMove(move, from, to);
+    if (move) onMove(move);
   }
 
   return (

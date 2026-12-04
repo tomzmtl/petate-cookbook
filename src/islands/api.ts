@@ -27,3 +27,14 @@ export async function postJson<T>(
   }
   return { ok: true, data: (await response.json()) as T };
 }
+
+export async function getJson<T>(path: string): Promise<ApiResult<T>> {
+  let response: Response;
+  try {
+    response = await fetch(path);
+  } catch {
+    return { ok: false, status: 0 };
+  }
+  if (!response.ok) return { ok: false, status: response.status };
+  return { ok: true, data: (await response.json()) as T };
+}
