@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { addProduct } from "./catalog";
 import { signIn } from "./session";
 
@@ -369,6 +369,145 @@ test.describe("liste: emptying the cart", () => {
     await expect(page.getByText("La liste est vide.")).toBeVisible();
   });
 });
+
+test.describe("liste: reordering", () => {
+  /** Three products of the test's own, on the list in this store order. */
+  async function threeOnTheList(page: Page, baseURL: string, prefix: string) {
+    const names = [`${prefix} A`, `${prefix} B`, `${prefix} C`];
+    for (const name of names) {
+      await putOnList(
+        page,
+        baseURL,
+        await addProduct(page.request, baseURL, name),
+      );
+    }
+    return names;
+  }
+
+  const handle = (page: Page, text: string) =>
+    row(page, text).getByRole("button", { name: `Déplacer ${text}` });
+
+  test("dragging a handle with the mouse reorders, for good", async ({
+    page,
+    baseURL,
+  }) => {
+    const [a, b, c] = await threeOnTheList(page, baseURL!, "Glisser souris");
+    const errors = collectErrors(page);
+    await page.goto("/liste");
+
+    await mouseDrag(page, handle(page, c), row(page, a));
+
+    await expect
+      .poll(() => mine(page, "À acheter", [a, b, c]))
+      .toEqual([c, a, b]);
+    await page.reload();
+    expect(await mine(page, "À acheter", [a, b, c])).toEqual([c, a, b]);
+    expect(errors).toEqual([]);
+  });
+
+  test("dragging a handle with a finger reorders", async ({
+    page,
+    baseURL,
+  }) => {
+    const [a, b, c] = await threeOnTheList(page, baseURL!, "Glisser doigt");
+    await page.goto("/liste");
+
+    await touchDrag(handle(page, a), row(page, c));
+
+    await expect
+      .poll(() => mine(page, "À acheter", [a, b, c]))
+      .toEqual([b, c, a]);
+    await page.reload();
+    expect(await mine(page, "À acheter", [a, b, c])).toEqual([b, c, a]);
+  });
+
+  test("dragging the row itself (not the handle) never reorders", async ({
+    page,
+    baseURL,
+  }) => {
+    const [a, b, c] = await threeOnTheList(page, baseURL!, "Glisser ligne");
+    await page.goto("/liste");
+
+    await mouseDrag(
+      page,
+      row(page, c).getByRole("button", { name: c, exact: true }),
+      row(page, a),
+    );
+
+    await page.reload();
+    expect(await mine(page, "À acheter", [a, b, c])).toEqual([a, b, c]);
+  });
+
+  test("the keyboard reorders too: Space, arrows, Space", async ({
+    page,
+    baseURL,
+  }) => {
+    const [a, b, c] = await threeOnTheList(page, baseURL!, "Glisser clavier");
+    await page.goto("/liste");
+
+    await handle(page, c).focus();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Space");
+
+    await expect
+      .poll(() => mine(page, "À acheter", [a, b, c]))
+      .toEqual([c, a, b]);
+    await page.reload();
+    expect(await mine(page, "À acheter", [a, b, c])).toEqual([c, a, b]);
+  });
+});
+
+/** Drags with the mouse from the middle of one element to another's top edge. */
+async function mouseDrag(page: Page, from: Locator, to: Locator) {
+  const start = (await from.boundingBox())!;
+  const end = (await to.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2, end.y + 2, { steps: 12 });
+  await page.mouse.up();
+}
+
+/**
+ * Drags with touch pointer events (pointerType "touch"), as a finger on the
+ * iPhone sends them. Playwright's own mouse only sends "mouse" ones.
+ */
+async function touchDrag(from: Locator, to: Locator) {
+  const start = (await from.boundingBox())!;
+  const end = (await to.boundingBox())!;
+  await from.evaluate(
+    async (handle, { start, end }) => {
+      const frame = () =>
+        new Promise((resolve) => requestAnimationFrame(resolve));
+      const x = start.x + start.width / 2;
+      const at = (type: string, y: number) =>
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerId: 11,
+          pointerType: "touch",
+          isPrimary: true,
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+          clientX: x,
+          clientY: y,
+        });
+      const y0 = start.y + start.height / 2;
+      const y1 = end.y + end.height - 2;
+      handle.dispatchEvent(at("pointerdown", y0));
+      await frame();
+      for (let step = 1; step <= 12; step++) {
+        document.dispatchEvent(at("pointermove", y0 + ((y1 - y0) * step) / 12));
+        await frame();
+      }
+      document.dispatchEvent(at("pointerup", y1));
+      await frame();
+    },
+    { start, end },
+  );
+}
 
 /** The search results under the field. */
 function results(page: Page) {

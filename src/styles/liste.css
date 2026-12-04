@@ -120,3 +120,33 @@
 .shopping-list .danger {
   color: #a4161a;
 }
+
+/* The drag handle: the only place a drag starts. No touch-action, so the
+   browser leaves the finger to the drag instead of scrolling. The glyph is
+   drawn here, so the row's text is only the item's name. */
+.shopping-list .handle {
+  flex: none;
+  width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.shopping-list .handle::before {
+  content: "≡";
+  font-size: 1.4rem;
+}
+
+.shopping-list .entries li {
+  background: var(--color-bg);
+}
+
+.shopping-list .entries li.dragging {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}

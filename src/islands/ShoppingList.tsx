@@ -7,7 +7,9 @@ import { useEffect, useState } from "react";
 import type { CatalogItem, ListEntry, ListState } from "../lib/list/types";
 import { nameKey, uniqueKey } from "../lib/normalize";
 import AddField from "./AddField";
+import type { Move } from "../lib/list/order";
 import EntryRow from "./EntryRow";
+import SortableList from "./SortableList";
 import { postJson } from "./api";
 
 export type ShoppingListProps = ListState;
@@ -72,6 +74,25 @@ export default function ShoppingList(props: ShoppingListProps) {
     }
   }
 
+  async function move(change: Move, from: number, to: number) {
+    // The row stays where it was dropped while the server answers; the
+    // answer then puts each product's entries back together.
+    setEntries((current) => {
+      const list = current.filter((entry) => !entry.inCart);
+      const [dragged] = list.splice(from, 1);
+      list.splice(to, 0, dragged);
+      return [...list, ...current.filter((entry) => entry.inCart)];
+    });
+    const result = await postJson<{ entries: ListEntry[] }>(
+      "/api/liste/deplacer",
+      change,
+    );
+    if (result.ok) {
+      setEntries(result.data.entries);
+      setMessage(null);
+    }
+  }
+
   const toBuy = entries.filter((entry) => !entry.inCart);
   const inCart = entries.filter((entry) => entry.inCart);
 
@@ -91,11 +112,7 @@ export default function ShoppingList(props: ShoppingListProps) {
       {entries.length === 0 ? (
         <p className="empty">La liste est vide.</p>
       ) : (
-        <ul className="entries" aria-label="À acheter">
-          {toBuy.map((entry) => (
-            <EntryRow key={entry.id} entry={entry} onTap={toggleCart} />
-          ))}
-        </ul>
+        <SortableList entries={toBuy} onTap={toggleCart} onMove={move} />
       )}
       {inCart.length > 0 && (
         <section className="cart" aria-labelledby="cart-title">

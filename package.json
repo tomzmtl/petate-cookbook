@@ -23,6 +23,9 @@
   "dependencies": {
     "@astrojs/cloudflare": "14.4.9",
     "@astrojs/react": "7.1.9",
+    "@dnd-kit/core": "6.3.1",
+    "@dnd-kit/sortable": "10.0.0",
+    "@dnd-kit/utilities": "3.2.2",
     "astro": "7.4.13",
     "fractional-indexing": "4.0.0",
     "react": "19.3.1",
