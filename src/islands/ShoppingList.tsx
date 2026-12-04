@@ -25,6 +25,9 @@ export default function ShoppingList(props: ShoppingListProps) {
   const toBuy = list.entries.filter((entry) => !entry.inCart);
   const inCart = list.entries.filter((entry) => entry.inCart);
   const toggle = (entry: ListEntry) => list.setInCart(entry, !entry.inCart);
+  // The question goes with the cart: if it empties another way (a tap back
+  // out, another device), it mustn't be waiting when the cart comes back.
+  if (confirmingEmpty && inCart.length === 0) setConfirmingEmpty(false);
 
   return (
     <div className="shopping-list" data-ready={ready ? "" : undefined}>

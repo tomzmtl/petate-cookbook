@@ -114,6 +114,8 @@ export function useListSync(initial: ListState) {
       if (changes !== s.changes || s.queue.length > 0) return;
       s.server = result.data.entries;
       s.catalog = result.data.catalog;
+      // Caught up with the server: an earlier failure no longer applies.
+      s.message = null;
       render();
     }
     const onVisible = () => {

@@ -339,6 +339,39 @@ test.describe("liste: emptying the cart", () => {
     expect(await mine(page, "À acheter", names)).toEqual(["Vider essai C"]);
   });
 
+  test("doesn't reopen on the question when the cart empties another way", async ({
+    page,
+    baseURL,
+  }) => {
+    await putOnList(
+      page,
+      baseURL!,
+      await addProduct(page.request, baseURL!, "Question essai"),
+    );
+    await page.goto("/liste");
+    const inCart = page
+      .getByRole("list", { name: "Dans le panier" })
+      .getByRole("listitem");
+    // Start from an empty cart: earlier tests may have left items in it.
+    while ((await inCart.count()) > 0) {
+      const before = await inCart.count();
+      await inCart.first().click();
+      await expect(inCart).toHaveCount(before - 1);
+    }
+    await row(page, "Question essai").click();
+    await page.getByRole("button", { name: "Vider le panier" }).click();
+    await expect(page.getByText("Vider le panier (1 article) ?")).toBeVisible();
+
+    // Taken back out instead: the cart is gone, question and all.
+    await cartRow(page, "Question essai").click();
+    await row(page, "Question essai").click();
+
+    await expect(
+      page.getByRole("button", { name: "Vider le panier" }),
+    ).toBeVisible();
+    await expect(page.getByText(/Vider le panier \(.*\) \?/)).toHaveCount(0);
+  });
+
   test("says the list is empty only once nothing is left, cart included", async ({
     page,
     baseURL,
@@ -556,6 +589,25 @@ test.describe("liste: changes show at once", () => {
     );
     await expect(row(page, "Refus essai")).toBeVisible();
     await expect(cartRow(page, "Refus essai")).toHaveCount(0);
+  });
+
+  test("a failure message goes away once the app has caught up", async ({
+    page,
+    baseURL,
+  }) => {
+    await oneOnTheList(page, baseURL!, "Message essai");
+    await page.goto("/liste");
+    await page.route("**/api/liste/entrees/*", (route) =>
+      route.fulfill({ status: 500, body: "" }),
+    );
+    await row(page, "Message essai").click();
+    await expect(page.getByRole("alert")).toBeVisible();
+
+    await page.evaluate(() =>
+      document.dispatchEvent(new Event("visibilitychange")),
+    );
+
+    await expect(page.getByRole("alert")).toHaveCount(0);
   });
 
   test("with no signal, the change goes back, with the same message", async ({

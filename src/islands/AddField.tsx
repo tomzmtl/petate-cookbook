@@ -3,6 +3,7 @@
 // "Crème" and "kalamata" finds Olives. A result adds the plain product; one
 // of its chips adds that variant.
 import { useMemo, useRef, useState } from "react";
+import { pairKey } from "../lib/list/optimistic";
 import type { CatalogItem, ListEntry } from "../lib/list/types";
 import { cleanName } from "../lib/normalize";
 import {
@@ -50,7 +51,9 @@ export default function AddField({ catalog, entries, onAdd, onCreate }: Props) {
   }
   // Pairs still to buy: adding one again would do nothing.
   const toBuy = new Set(
-    entries.filter((e) => !e.inCart).map((e) => pair(e.productId, e.variantId)),
+    entries
+      .filter((e) => !e.inCart)
+      .map((e) => pairKey(e.productId, e.variantId)),
   );
 
   function clear() {
@@ -102,7 +105,7 @@ export default function AddField({ catalog, entries, onAdd, onCreate }: Props) {
               <AddButton
                 className="product"
                 label={item.name}
-                onList={toBuy.has(pair(item.id, null))}
+                onList={toBuy.has(pairKey(item.id, null))}
                 onClick={() => add(item.id, null)}
               />
               {item.variants.length > 0 && (
@@ -112,7 +115,7 @@ export default function AddField({ catalog, entries, onAdd, onCreate }: Props) {
                       key={variant.id}
                       className="chip"
                       label={variant.name}
-                      onList={toBuy.has(pair(item.id, variant.id))}
+                      onList={toBuy.has(pairKey(item.id, variant.id))}
                       onClick={() => add(item.id, variant.id)}
                     />
                   ))}
@@ -153,8 +156,4 @@ function AddButton(props: {
       )}
     </button>
   );
-}
-
-function pair(productId: string, variantId: string | null): string {
-  return `${productId} ${variantId ?? ""}`;
 }
