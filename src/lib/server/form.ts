@@ -24,7 +24,7 @@ export async function readForm(
 }
 
 /** The stream as text, or null once it exceeds `limit` bytes (it's then cancelled). */
-async function readUpTo(
+export async function readUpTo(
   stream: ReadableStream<Uint8Array> | null,
   limit: number,
 ): Promise<string | null> {

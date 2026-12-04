@@ -1,0 +1,157 @@
+import { applyD1Migrations } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createProduct,
+  getProduct,
+  type Product,
+} from "../../src/lib/server/catalog/products";
+import { addVariant } from "../../src/lib/server/catalog/variants";
+import { handleAddEntry } from "../../src/lib/server/list/api";
+import { listEntries } from "../../src/lib/server/list/entries";
+
+const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
+const JSON_TYPE = { "Content-Type": "application/json" };
+
+beforeEach(async () => {
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM list_entries"),
+    env.DB.prepare("DELETE FROM product_variants"),
+    env.DB.prepare("DELETE FROM products"),
+  ]);
+});
+
+async function given(name: string, variants: string[] = []): Promise<Product> {
+  const created = await createProduct(env.DB, name, NOW);
+  if (!created.ok) throw new Error(`setup: couldn't create ${name}`);
+  for (const variant of variants) {
+    const added = await addVariant(env.DB, created.product.id, variant, NOW);
+    if (!added.ok) throw new Error(`setup: couldn't add ${variant}`);
+  }
+  return (await getProduct(env.DB, created.product.id))!;
+}
+
+function post(
+  path: string,
+  body: unknown,
+  headers: HeadersInit = JSON_TYPE,
+): Request {
+  return new Request(`https://recettes.example${path}`, {
+    method: "POST",
+    headers,
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+describe("POST /api/liste/entrees", () => {
+  const add = (body: unknown, headers?: HeadersInit) =>
+    handleAddEntry(post("/api/liste/entrees", body, headers), env.DB, NOW);
+
+  it("adds a plain product and answers with the whole list", async () => {
+    const lait = await given("Lait");
+
+    const response = await add({ productId: lait.id, variantId: null });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toMatch(/^application\/json/);
+    expect(await response.json()).toEqual({
+      entries: await listEntries(env.DB),
+    });
+    expect((await listEntries(env.DB)).map((e) => e.productName)).toEqual([
+      "Lait",
+    ]);
+  });
+
+  it("adds a variant", async () => {
+    const olives = await given("Olives", ["kalamata"]);
+
+    const response = await add({
+      productId: olives.id,
+      variantId: olives.variants[0].id,
+    });
+
+    expect(response.status).toBe(200);
+    const { entries } = (await response.json()) as {
+      entries: { variantName: string }[];
+    };
+    expect(entries.map((e) => e.variantName)).toEqual(["kalamata"]);
+  });
+
+  it("treats a missing variantId as the plain product", async () => {
+    const lait = await given("Lait");
+
+    const response = await add({ productId: lait.id });
+
+    expect(response.status).toBe(200);
+    expect(await listEntries(env.DB)).toHaveLength(1);
+  });
+
+  it("adds nothing when the pair is already on the list", async () => {
+    const lait = await given("Lait");
+    await add({ productId: lait.id, variantId: null });
+
+    const response = await add({ productId: lait.id, variantId: null });
+
+    expect(response.status).toBe(200);
+    expect(await listEntries(env.DB)).toHaveLength(1);
+  });
+
+  it("answers 404 for an unknown product", async () => {
+    const response = await add({
+      productId: crypto.randomUUID(),
+      variantId: null,
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  it("answers 404 for another product's variant", async () => {
+    const olives = await given("Olives", ["kalamata"]);
+    const lait = await given("Lait");
+
+    const response = await add({
+      productId: lait.id,
+      variantId: olives.variants[0].id,
+    });
+
+    expect(response.status).toBe(404);
+    expect(await listEntries(env.DB)).toEqual([]);
+  });
+
+  it.each([
+    ["not JSON", "{productId"],
+    ["an array", [1, 2]],
+    ["null", null],
+    ["no productId", { variantId: null }],
+    ["a number as productId", { productId: 42 }],
+    ["an empty productId", { productId: "" }],
+    ["a productId with spaces", { productId: "a b" }],
+    ["a productId too long", { productId: "a".repeat(65) }],
+    ["a number as variantId", { productId: "abc", variantId: 3 }],
+  ])("answers 400 for %s", async (_, body) => {
+    const response = await add(body);
+
+    expect(response.status).toBe(400);
+  });
+
+  it("answers 400 to a body that isn't sent as JSON", async () => {
+    const lait = await given("Lait");
+
+    const response = await add(
+      { productId: lait.id },
+      { "Content-Type": "application/x-www-form-urlencoded" },
+    );
+
+    expect(response.status).toBe(400);
+  });
+
+  it("answers 413 to a body over 16 KB", async () => {
+    const response = await add({
+      productId: "abc",
+      padding: "x".repeat(16 * 1024),
+    });
+
+    expect(response.status).toBe(413);
+  });
+});

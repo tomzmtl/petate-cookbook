@@ -44,6 +44,18 @@ describe("signed out", () => {
     expect(response.status).toBe(401);
   });
 
+  it("answers the shopping list's API with 401, never a redirect", async () => {
+    const response = await protect(
+      post("/api/liste/entrees", { Origin: SITE }),
+      SECRET,
+      NOW,
+      page,
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Location")).toBeNull();
+  });
+
   it("serves public pages", async () => {
     const response = await protect(get("/"), SECRET, NOW, page);
 
@@ -155,6 +167,22 @@ describe("requests other than GET, HEAD and OPTIONS", () => {
     const response = await protect(request, SECRET, NOW, page);
 
     expect(response.status).toBe(200);
+  });
+
+  it("rejects a JSON POST to the shopping list's API from another site", async () => {
+    const request = new Request(SITE + "/api/liste/entrees", {
+      method: "POST",
+      headers: {
+        Origin: "https://evil.example",
+        Cookie: await sessionCookie(),
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+
+    const response = await protect(request, SECRET, NOW, page);
+
+    expect(response.status).toBe(403);
   });
 
   it.each(["POST", "PUT", "PATCH", "DELETE"])(

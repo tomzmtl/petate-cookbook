@@ -93,6 +93,7 @@ describe("every page in src/pages", () => {
     "/inventaire": "private-page",
     "/inventaire/[id]": "private-page",
     "/liste": "private-page",
+    "/api/liste/entrees": "private-api",
   };
 
   // Lazy glob: only the file names are used, the pages are never loaded.
