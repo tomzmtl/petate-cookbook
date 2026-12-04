@@ -36,13 +36,17 @@ type NextKey = (last: string | null) => string;
 
 const afterLast: NextKey = (last) => keyBetween(last, null);
 
+const CREATE_ATTEMPTS = 5;
+
 /**
  * Adds a product at the end of the store order. Refuses a name that's empty,
  * too long, or a duplicate of an existing product's (see namesClash in
  * src/lib/normalize.ts: "creme" duplicates "Crème", "Pâté" doesn't duplicate
  * "Pâte"). If another request takes the same position first, the UNIQUE
- * constraint refuses ours and it tries once more with a fresh key.
- * `nextKey` is a parameter so that race can be tested.
+ * constraint refuses ours and it tries again with a fresh key, up to
+ * CREATE_ATTEMPTS times in all (several devices, or a parallel test run,
+ * can each take the last key in turn). `nextKey` is a parameter so that
+ * race can be tested.
  */
 export async function createProduct(
   db: D1Database,
@@ -88,7 +92,7 @@ export async function createProduct(
     } catch (error) {
       // Lost a race: for the name, the next loop reports the duplicate; for
       // the position, it picks a key after the new last product.
-      if (attempt < 2 && isUniqueViolation(error)) continue;
+      if (attempt < CREATE_ATTEMPTS && isUniqueViolation(error)) continue;
       throw error;
     }
   }

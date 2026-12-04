@@ -162,6 +162,23 @@ describe("createProduct", () => {
     expect(offered).toHaveLength(2);
     expect(result.ok && result.product.position > takenKey).toBe(true);
   });
+
+  it("keeps retrying while several requests are adding products at once", async () => {
+    const first = await createProduct(env.DB, "Ail", NOW);
+    const takenKey = first.ok ? first.product.position : "";
+    // Two lost races in a row (three devices, or a parallel test run).
+    const offered: string[] = [];
+    const clashingTwice = (after: string | null) => {
+      const key = offered.length < 2 ? takenKey : `${after}V`;
+      offered.push(key);
+      return key;
+    };
+
+    const result = await createProduct(env.DB, "Miel", NOW, clashingTwice);
+
+    expect(result.ok).toBe(true);
+    expect(offered).toHaveLength(3);
+  });
 });
 
 describe("listProducts", () => {
