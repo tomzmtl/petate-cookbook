@@ -5,7 +5,7 @@
 // answers with the whole list, so the phone never drifts from the server.
 import type { ListState } from "../../list/types";
 import { refusalMessage } from "../catalog/forms";
-import { createProduct, listProducts } from "../catalog/products";
+import { createProduct, listProducts, moveProduct } from "../catalog/products";
 import { json, readJson } from "../json";
 import { addEntry, clearCart, listEntries, setInCart } from "./entries";
 
@@ -132,4 +132,47 @@ export async function handleClearCart(
 
   await clearCart(db, body.ids);
   return json(200, { entries: await listEntries(db) });
+}
+
+/**
+ * POST /api/liste/deplacer `{ productId, after, before }`: a drag on the
+ * list. Moves the product in the global store order (the catalog's
+ * moveProduct, which rewrites only that product's row). 409 when the
+ * neighbours don't fit the store order any more (the phone's view is out
+ * of date), 404 when the product is gone.
+ */
+export async function handleMove(
+  request: Request,
+  db: D1Database,
+  now: number,
+): Promise<Response> {
+  const read = await readJson(request);
+  if ("status" in read) return json(read.status, { error: read.status });
+  const body = read.body;
+  if (
+    !isObject(body) ||
+    !isId(body.productId) ||
+    !isNeighbour(body.after) ||
+    !isNeighbour(body.before)
+  ) {
+    return json(400, { error: "bad-request" });
+  }
+
+  const result = await moveProduct(
+    db,
+    body.productId,
+    { after: body.after, before: body.before },
+    now,
+  );
+  if (!result.ok) {
+    return result.reason === "not-found"
+      ? json(404, { error: "not-found" })
+      : json(409, { error: "invalid-neighbours" });
+  }
+  return json(200, { entries: await listEntries(db) });
+}
+
+/** A neighbour is an id or null (an end of the list); absent isn't allowed. */
+function isNeighbour(value: unknown): value is string | null {
+  return value === null || isId(value);
 }

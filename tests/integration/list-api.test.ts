@@ -11,6 +11,7 @@ import {
   handleAddEntry,
   handleClearCart,
   handleCreateProduct,
+  handleMove,
   handleSetInCart,
 } from "../../src/lib/server/list/api";
 import {
@@ -315,6 +316,88 @@ describe("POST /api/liste/vider", () => {
     ["a number as id", { ids: [1] }],
   ])("answers 400 for %s", async (_, body) => {
     const response = await empty(body);
+
+    expect(response.status).toBe(400);
+  });
+});
+
+describe("POST /api/liste/deplacer", () => {
+  const move = (body: unknown) =>
+    handleMove(post("/api/liste/deplacer", body), env.DB, NOW);
+
+  async function positions(): Promise<Record<string, string>> {
+    const { results } = await env.DB.prepare(
+      "SELECT name, position FROM products",
+    ).all<{ name: string; position: string }>();
+    return Object.fromEntries(results.map((r) => [r.name, r.position]));
+  }
+
+  async function storeOrder(): Promise<string[]> {
+    const { results } = await env.DB.prepare(
+      "SELECT name FROM products ORDER BY position",
+    ).all<{ name: string }>();
+    return results.map((r) => r.name);
+  }
+
+  it("moves the product in the store order, changing only its own row", async () => {
+    const lait = await given("Lait");
+    const pain = await given("Pain");
+    const oeufs = await given("Œufs");
+    for (const product of [lait, pain, oeufs]) {
+      await addEntry(env.DB, product.id, null, NOW);
+    }
+    const before = await positions();
+
+    const response = await move({
+      productId: oeufs.id,
+      after: lait.id,
+      before: pain.id,
+    });
+
+    expect(response.status).toBe(200);
+    expect(await storeOrder()).toEqual(["Lait", "Œufs", "Pain"]);
+    const after = await positions();
+    expect(after.Lait).toBe(before.Lait);
+    expect(after.Pain).toBe(before.Pain);
+    const { entries } = (await response.json()) as {
+      entries: { productName: string }[];
+    };
+    expect(entries.map((e) => e.productName)).toEqual(["Lait", "Œufs", "Pain"]);
+  });
+
+  it("answers 409 when the phone's view is out of date (neighbours in the wrong order)", async () => {
+    const lait = await given("Lait");
+    const pain = await given("Pain");
+    const oeufs = await given("Œufs");
+
+    const response = await move({
+      productId: oeufs.id,
+      after: pain.id,
+      before: lait.id,
+    });
+
+    expect(response.status).toBe(409);
+    expect(await storeOrder()).toEqual(["Lait", "Pain", "Œufs"]);
+  });
+
+  it("answers 404 for a product that's gone", async () => {
+    const lait = await given("Lait");
+
+    const response = await move({
+      productId: crypto.randomUUID(),
+      after: lait.id,
+      before: null,
+    });
+
+    expect(response.status).toBe(404);
+  });
+
+  it.each([
+    ["no productId", { after: null, before: null }],
+    ["a malformed neighbour", { productId: "abc", after: "a b", before: null }],
+    ["a missing neighbour field", { productId: "abc", after: null }],
+  ])("answers 400 for %s", async (_, body) => {
+    const response = await move(body);
 
     expect(response.status).toBe(400);
   });

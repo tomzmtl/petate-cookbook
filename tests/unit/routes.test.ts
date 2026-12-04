@@ -93,6 +93,7 @@ describe("every page in src/pages", () => {
     "/inventaire": "private-page",
     "/inventaire/[id]": "private-page",
     "/liste": "private-page",
+    "/api/liste/deplacer": "private-api",
     "/api/liste/entrees": "private-api",
     "/api/liste/entrees/[id]": "private-api",
     "/api/liste/produits": "private-api",
