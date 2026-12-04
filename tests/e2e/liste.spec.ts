@@ -543,6 +543,36 @@ test.describe("liste: changes show at once", () => {
     await expect(row(page, "Hors ligne essai")).toBeVisible();
   });
 
+  test("an answer cut off mid-way doesn't stop later changes from saving", async ({
+    page,
+    baseURL,
+  }) => {
+    await oneOnTheList(page, baseURL!, "Coupure essai A");
+    await oneOnTheList(page, baseURL!, "Coupure essai B");
+    await page.goto("/liste");
+    // The server's answer arrives, but its body can't be read (the phone
+    // changed cell mid-way, say).
+    await page.route("**/api/liste/entrees/*", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: "{",
+      }),
+    );
+    await row(page, "Coupure essai A").click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "La modification n’a pas pu être enregistrée.",
+    );
+    await page.unroute("**/api/liste/entrees/*");
+
+    const saved = page.waitForResponse("**/api/liste/entrees/*");
+    await row(page, "Coupure essai B").click();
+
+    expect((await saved).status()).toBe(200);
+    await page.reload();
+    await expect(cartRow(page, "Coupure essai B")).toBeVisible();
+  });
+
   test("a quick double tap ends where the last tap left it", async ({
     page,
     baseURL,

@@ -59,29 +59,34 @@ export function useListSync(initial: ListState) {
   async function sendAll() {
     if (s.sending) return;
     s.sending = true;
-    while (s.queue.length > 0) {
-      const request = s.queue[0].send(s.server);
-      const result = request ? await request : null;
-      s.queue.shift();
-      if (result?.ok) {
-        s.server = result.data.entries;
-        const product = result.data.product;
-        if (product) s.catalog = [...s.catalog, product].sort(alphabetical);
-        s.message = null;
-      } else if (result?.status === 401) {
-        window.location.assign(SIGN_IN);
-        return;
-      } else if (!result || result.status === 404 || result.status === 409) {
-        // Another device changed the list: take its version, quietly.
-        await load();
-      } else if (result.status === 422 && hasMessage(result.body)) {
-        s.message = result.body.message;
-      } else {
-        s.message = FAILED;
+    try {
+      while (s.queue.length > 0) {
+        const request = s.queue[0].send(s.server);
+        const result = request ? await request : null;
+        s.queue.shift();
+        if (result?.ok) {
+          s.server = result.data.entries;
+          const product = result.data.product;
+          if (product) s.catalog = [...s.catalog, product].sort(alphabetical);
+          s.message = null;
+        } else if (result?.status === 401) {
+          window.location.assign(SIGN_IN);
+          return;
+        } else if (!result || result.status === 404 || result.status === 409) {
+          // Another device changed the list: take its version, quietly.
+          await load();
+        } else if (result.status === 422 && hasMessage(result.body)) {
+          s.message = result.body.message;
+        } else {
+          s.message = FAILED;
+        }
+        render();
       }
-      render();
+    } finally {
+      // Whatever happens, the next change can be sent: a queue stuck as
+      // "sending" would keep showing changes that are never saved.
+      s.sending = false;
     }
-    s.sending = false;
   }
 
   function queue(change: Change) {
