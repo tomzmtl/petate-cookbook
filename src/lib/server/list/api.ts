@@ -4,7 +4,8 @@
 // from another site) is decided before, in auth/guard.ts. Every change
 // answers with the whole list, so the phone never drifts from the server.
 import type { ListState } from "../../list/types";
-import { listProducts } from "../catalog/products";
+import { refusalMessage } from "../catalog/forms";
+import { createProduct, listProducts } from "../catalog/products";
 import { json, readJson } from "../json";
 import { addEntry, listEntries } from "./entries";
 
@@ -52,4 +53,36 @@ export async function handleAddEntry(
   const result = await addEntry(db, body.productId, variantId, now);
   if (!result.ok) return json(404, { error: "not-found" });
   return json(200, { entries: await listEntries(db) });
+}
+
+/**
+ * POST /api/liste/produits `{ name }`: "Ajouter « … »". Creates the product
+ * with the catalog's rules, then adds it. A refused name answers 422 with
+ * the reason and the catalog's French message (and the existing product
+ * for a duplicate); the phone only offers names it expects to be accepted,
+ * so this happens when another device created the same name meanwhile.
+ */
+export async function handleCreateProduct(
+  request: Request,
+  db: D1Database,
+  now: number,
+): Promise<Response> {
+  const read = await readJson(request);
+  if ("status" in read) return json(read.status, { error: read.status });
+  const body = read.body;
+  if (!isObject(body) || typeof body.name !== "string") {
+    return json(400, { error: "bad-request" });
+  }
+
+  const created = await createProduct(db, body.name, now);
+  if (!created.ok) {
+    const { ok: _, ...refusal } = created;
+    return json(422, { ...refusal, message: refusalMessage(created) });
+  }
+  const { id, name, variants } = created.product;
+  await addEntry(db, id, null, now);
+  return json(200, {
+    entries: await listEntries(db),
+    product: { id, name, variants },
+  });
 }

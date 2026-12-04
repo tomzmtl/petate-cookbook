@@ -69,3 +69,8 @@
   min-height: 2.75rem;
   border-bottom: 1px solid var(--line);
 }
+
+.shopping-list .create {
+  justify-self: start;
+  max-width: 100%;
+}

@@ -4,7 +4,9 @@
 // of its chips adds that variant.
 import { useMemo, useRef, useState } from "react";
 import type { CatalogItem, ListEntry } from "../lib/list/types";
+import { cleanName } from "../lib/normalize";
 import {
+  canCreate,
   MAX_QUERY_LENGTH,
   matchesWords,
   queryWords,
@@ -17,9 +19,11 @@ interface Props {
   catalog: CatalogItem[];
   entries: ListEntry[];
   onAdd: (productId: string, variantId: string | null) => void;
+  /** "Ajouter « … »": creates the product and adds it. */
+  onCreate: (name: string) => void;
 }
 
-export default function AddField({ catalog, entries, onAdd }: Props) {
+export default function AddField({ catalog, entries, onAdd, onCreate }: Props) {
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
   // Normalised once per catalog, not on every keystroke.
@@ -34,6 +38,7 @@ export default function AddField({ catalog, entries, onAdd }: Props) {
       })),
     [catalog],
   );
+  const names = useMemo(() => catalog.map((item) => item.name), [catalog]);
 
   const words = queryWords(query);
   const results: CatalogItem[] = [];
@@ -57,6 +62,12 @@ export default function AddField({ catalog, entries, onAdd }: Props) {
   function add(productId: string, variantId: string | null) {
     clear();
     onAdd(productId, variantId);
+  }
+
+  function create() {
+    const name = query;
+    clear();
+    onCreate(name);
   }
 
   return (
@@ -110,6 +121,11 @@ export default function AddField({ catalog, entries, onAdd }: Props) {
             </li>
           ))}
         </ul>
+      )}
+      {canCreate(query, names) && (
+        <button type="button" className="create" onClick={create}>
+          Ajouter « {cleanName(query)} »
+        </button>
       )}
     </div>
   );

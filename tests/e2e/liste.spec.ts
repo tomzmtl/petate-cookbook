@@ -149,6 +149,84 @@ test.describe("liste: adding", () => {
   });
 });
 
+test.describe("liste: a new product", () => {
+  test("creates a product from the search and puts it on the list", async ({
+    page,
+  }) => {
+    const errors = collectErrors(page);
+    await page.goto("/liste");
+    const field = page.getByLabel("Ajouter un article");
+
+    await field.pressSequentially("Chutney  de mangue");
+    await page
+      .getByRole("button", { name: "Ajouter « Chutney de mangue »" })
+      .click();
+
+    await expect(row(page, "Chutney de mangue")).toBeVisible();
+    await expect(field).toHaveValue("");
+    // The phone's copy of the catalog has it now: found, already on the list.
+    await field.pressSequentially("chutney de m");
+    await expect(
+      results(page).getByRole("button", {
+        name: /Chutney de mangue.*sur la liste/,
+      }),
+    ).toBeDisabled();
+    expect(errors).toEqual([]);
+  });
+
+  test("shows the server's reason when it refuses the name", async ({
+    page,
+  }) => {
+    // As when another device created the same name a moment before.
+    await page.route("/api/liste/produits", (route) =>
+      route.fulfill({
+        status: 422,
+        contentType: "application/json",
+        body: JSON.stringify({
+          reason: "duplicate",
+          message: "« Fenouil confit » existe déjà.",
+          existing: { id: "x", name: "Fenouil confit" },
+        }),
+      }),
+    );
+    await page.goto("/liste");
+
+    await page
+      .getByLabel("Ajouter un article")
+      .pressSequentially("fenouil confit");
+    await page
+      .getByRole("button", { name: "Ajouter « fenouil confit »" })
+      .click();
+
+    await expect(page.getByRole("alert")).toHaveText(
+      "« Fenouil confit » existe déjà.",
+    );
+  });
+
+  test("doesn't offer to create a name the catalog already has", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Pâte de tamarin");
+    await page.goto("/liste");
+    const field = page.getByLabel("Ajouter un article");
+
+    await field.pressSequentially("pate de tamarin");
+
+    await expect(
+      results(page).getByRole("button", { name: "Pâte de tamarin" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Ajouter « / })).toHaveCount(
+      0,
+    );
+    // A typed accent makes it another name (the catalog's rule).
+    await field.fill("Pâté de tamarin");
+    await expect(
+      page.getByRole("button", { name: "Ajouter « Pâté de tamarin »" }),
+    ).toBeVisible();
+  });
+});
+
 /** The search results under the field. */
 function results(page: Page) {
   return page.getByRole("list", { name: "Résultats" });

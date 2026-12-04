@@ -3,8 +3,9 @@
 
 export type ApiResult<T> =
   | { ok: true; data: T }
-  // status 0: the request didn't reach the server (no signal, say).
-  | { ok: false; status: number };
+  // status 0: the request didn't reach the server (no signal, say). `body`
+  // is the server's JSON answer, when it sent one (a 422's reason, say).
+  | { ok: false; status: number; body?: unknown };
 
 export async function postJson<T>(
   path: string,
@@ -20,6 +21,9 @@ export async function postJson<T>(
   } catch {
     return { ok: false, status: 0 };
   }
-  if (!response.ok) return { ok: false, status: response.status };
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => undefined);
+    return { ok: false, status: response.status, body };
+  }
   return { ok: true, data: (await response.json()) as T };
 }

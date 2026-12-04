@@ -7,7 +7,10 @@ import {
   type Product,
 } from "../../src/lib/server/catalog/products";
 import { addVariant } from "../../src/lib/server/catalog/variants";
-import { handleAddEntry } from "../../src/lib/server/list/api";
+import {
+  handleAddEntry,
+  handleCreateProduct,
+} from "../../src/lib/server/list/api";
 import { listEntries } from "../../src/lib/server/list/entries";
 
 const NOW = Date.UTC(2026, 11, 3, 12, 0, 0);
@@ -153,5 +156,61 @@ describe("POST /api/liste/entrees", () => {
     });
 
     expect(response.status).toBe(413);
+  });
+});
+
+describe("POST /api/liste/produits", () => {
+  const create = (body: unknown) =>
+    handleCreateProduct(post("/api/liste/produits", body), env.DB, NOW);
+
+  it("creates the product, adds it, and answers with the list and the product", async () => {
+    const response = await create({ name: "  Gingembre   confit " });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as {
+      entries: { productId: string; productName: string }[];
+      product: { id: string; name: string; variants: unknown[] };
+    };
+    expect(body.product).toEqual({
+      id: expect.any(String),
+      name: "Gingembre confit",
+      variants: [],
+    });
+    expect(body.entries).toEqual(await listEntries(env.DB));
+    expect(body.entries.map((e) => e.productId)).toEqual([body.product.id]);
+  });
+
+  it("refuses a name that clashes with an existing product, naming it", async () => {
+    const creme = await given("Crème");
+
+    const response = await create({ name: "creme" });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      reason: "duplicate",
+      message: "« Crème » existe déjà.",
+      existing: { id: creme.id, name: "Crème" },
+    });
+    expect(await listEntries(env.DB)).toEqual([]);
+  });
+
+  it.each([
+    ["empty", "   ", "Le nom est vide."],
+    ["too-long", "x".repeat(81), "Le nom dépasse 80 caractères."],
+  ])("refuses a name that's %s", async (reason, name, message) => {
+    const response = await create({ name });
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ reason, message });
+  });
+
+  it.each([
+    ["no name", {}],
+    ["a number as name", { name: 3 }],
+    ["an array", ["Lait"]],
+  ])("answers 400 for %s", async (_, body) => {
+    const response = await create(body);
+
+    expect(response.status).toBe(400);
   });
 });

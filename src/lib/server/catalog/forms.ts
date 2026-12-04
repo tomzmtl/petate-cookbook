@@ -24,9 +24,19 @@ export type FormOutcome =
     }
   | { kind: "status"; status: 400 | 404 | 413 };
 
-type Refusal =
+export type NameRefusal =
   | { reason: NameProblem }
   | { reason: "duplicate"; existing: { id: string; name: string } };
+
+/** Why a product or variant name was refused, in French. */
+export function refusalMessage(refusal: NameRefusal): string {
+  if (refusal.reason === "duplicate") {
+    return `« ${refusal.existing.name} » existe déjà.`;
+  }
+  return refusal.reason === "empty"
+    ? "Le nom est vide."
+    : `Le nom dépasse ${MAX_NAME_LENGTH} caractères.`;
+}
 
 /** The list page's posts: only "create". */
 export async function handleInventoryPost(
@@ -114,30 +124,16 @@ export async function handleProductPost(
 
 /** The form outcome for a name the data layer refused. */
 function invalidName(
-  result: Refusal,
+  result: NameRefusal,
   value: string,
   options: { field?: string; linkExisting?: boolean },
 ): FormOutcome {
-  const field = options.field ? { field: options.field } : {};
-  if (result.reason === "duplicate") {
-    return {
-      kind: "invalid",
-      ...field,
-      message: `« ${result.existing.name} » existe déjà.`,
-      value,
-      ...(options.linkExisting && { existing: result.existing }),
-    };
-  }
   return {
     kind: "invalid",
-    ...field,
-    message: nameProblemMessage(result.reason),
+    ...(options.field && { field: options.field }),
+    message: refusalMessage(result),
     value,
+    ...(options.linkExisting &&
+      result.reason === "duplicate" && { existing: result.existing }),
   };
-}
-
-function nameProblemMessage(problem: NameProblem): string {
-  return problem === "empty"
-    ? "Le nom est vide."
-    : `Le nom dépasse ${MAX_NAME_LENGTH} caractères.`;
 }
