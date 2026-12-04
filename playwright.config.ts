@@ -6,6 +6,9 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 4322;
 // The pages used on the phone: the inventaire and the shopping list.
 const PHONE = /(inventaire|liste).*\.spec\.ts$/;
+// Fills the shared list with 50 entries, so it runs after the other phone
+// tests (one of them empties the list), in a project of its own.
+const LIST_BUDGET = /liste-budget\.spec\.ts$/;
 // The e2e server's own local D1 (see tests/e2e/prepare-db.mjs).
 const E2E_PERSIST_DIR = ".wrangler/e2e-state";
 
@@ -26,6 +29,13 @@ export default defineConfig({
       // The inventaire and the list are used on the phone.
       name: "iphone-webkit",
       testMatch: PHONE,
+      testIgnore: LIST_BUDGET,
+      use: { ...devices["iPhone 15"] },
+    },
+    {
+      name: "iphone-list-budget",
+      testMatch: LIST_BUDGET,
+      dependencies: ["iphone-webkit"],
       use: { ...devices["iPhone 15"] },
     },
   ],
