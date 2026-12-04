@@ -247,7 +247,7 @@ describe("setInCart", () => {
     expect(await shown()).toEqual(["Lait"]);
   });
 
-  it("does no harm when repeated, and keeps the first time it went in", async () => {
+  it("keeps the first time it went in when put in again (a retry, a double tap)", async () => {
     const lait = await given("Lait");
     const pain = await given("Pain");
     const laitId = await added(lait.id);
@@ -255,18 +255,25 @@ describe("setInCart", () => {
     await setInCart(env.DB, laitId, true, NOW);
     await setInCart(env.DB, painId, true, LATER);
 
-    // A repeated request (a retry, a double tap) must not reorder the cart.
     expect(await setInCart(env.DB, laitId, true, EVEN_LATER)).toEqual({
       ok: true,
     });
-    expect(await setInCart(env.DB, painId, false, EVEN_LATER)).toEqual({
-      ok: true,
-    });
-    expect(await setInCart(env.DB, painId, false, EVEN_LATER)).toEqual({
+
+    // Pain went in last, so it stays first: the repeat didn't reorder.
+    expect(await shown()).toEqual(["Pain (panier)", "Lait (panier)"]);
+  });
+
+  it("does no harm when taken out twice", async () => {
+    const lait = await given("Lait");
+    const id = await added(lait.id);
+    await setInCart(env.DB, id, true, NOW);
+
+    expect(await setInCart(env.DB, id, false, LATER)).toEqual({ ok: true });
+    expect(await setInCart(env.DB, id, false, EVEN_LATER)).toEqual({
       ok: true,
     });
 
-    expect(await shown()).toEqual(["Pain", "Lait (panier)"]);
+    expect(await shown()).toEqual(["Lait"]);
   });
 
   it("refuses an unknown entry", async () => {
