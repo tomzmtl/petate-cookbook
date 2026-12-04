@@ -30,7 +30,13 @@ export default function ShoppingList(props: ShoppingListProps) {
   if (confirmingEmpty && inCart.length === 0) setConfirmingEmpty(false);
 
   return (
-    <div className="shopping-list" data-ready={ready ? "" : undefined}>
+    <div
+      className="shopping-list"
+      data-ready={ready ? "" : undefined}
+      // Set while changes wait for the server: tests reload only once it's
+      // gone, since a reload cancels a request still on its way.
+      data-saving={list.saving ? "" : undefined}
+    >
       <AddField
         catalog={list.catalog}
         entries={list.entries}

@@ -81,7 +81,7 @@ test.describe("liste: adding", () => {
     await expect(row(page, "Crème de coco")).toBeVisible();
     await expect(field).toHaveValue("");
     await expect(field).toBeFocused();
-    await page.reload();
+    await reloadWhenSaved(page);
     await expect(row(page, "Crème de coco")).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -258,7 +258,7 @@ test.describe("liste: the cart", () => {
 
     await expect(cartRow(page, "Panier essai B")).toHaveCount(0);
     expect(await mine(page, "À acheter", names)).toEqual(names);
-    await page.reload();
+    await reloadWhenSaved(page);
     expect(await mine(page, "À acheter", names)).toEqual(names);
     expect(errors).toEqual([]);
   });
@@ -335,7 +335,7 @@ test.describe("liste: emptying the cart", () => {
       page.getByRole("list", { name: "Dans le panier" }),
     ).toHaveCount(0);
     expect(await mine(page, "À acheter", names)).toEqual(["Vider essai C"]);
-    await page.reload();
+    await reloadWhenSaved(page);
     expect(await mine(page, "À acheter", names)).toEqual(["Vider essai C"]);
   });
 
@@ -431,7 +431,7 @@ test.describe("liste: reordering", () => {
     await expect
       .poll(() => mine(page, "À acheter", [a, b, c]))
       .toEqual([c, a, b]);
-    await page.reload();
+    await reloadWhenSaved(page);
     expect(await mine(page, "À acheter", [a, b, c])).toEqual([c, a, b]);
     expect(errors).toEqual([]);
   });
@@ -485,7 +485,7 @@ test.describe("liste: reordering", () => {
     await expect
       .poll(() => mine(page, "À acheter", [a, b, c]))
       .toEqual([b, c, a]);
-    await page.reload();
+    await reloadWhenSaved(page);
     expect(await mine(page, "À acheter", [a, b, c])).toEqual([b, c, a]);
   });
 
@@ -546,7 +546,7 @@ test.describe("liste: reordering", () => {
     await expect
       .poll(() => mine(page, "À acheter", [a, b, c]))
       .toEqual([c, a, b]);
-    await page.reload();
+    await reloadWhenSaved(page);
     expect(await mine(page, "À acheter", [a, b, c])).toEqual([c, a, b]);
   });
 });
@@ -866,6 +866,18 @@ async function touchDrag(from: Locator, to: Locator) {
     },
     { start, end },
   );
+}
+
+/**
+ * Reloads once every change has been saved. Changes show at once and go to
+ * the server one at a time afterwards, so reloading straight away could
+ * cancel one still waiting or on its way.
+ */
+async function reloadWhenSaved(page: Page) {
+  await expect(
+    page.locator("#liste-root > [data-ready]:not([data-saving])"),
+  ).toBeAttached();
+  await page.reload();
 }
 
 /** The search results under the field. */

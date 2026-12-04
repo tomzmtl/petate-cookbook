@@ -143,6 +143,8 @@ export function useListSync(initial: ListState) {
     ),
     catalog: s.catalog,
     message: s.message,
+    /** Changes still waiting for the server (queued or on their way). */
+    saving: s.queue.length > 0,
 
     add(productId: string, variantId: string | null) {
       queue({
