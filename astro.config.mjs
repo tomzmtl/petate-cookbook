@@ -18,7 +18,18 @@ export default defineConfig({
       persistState: { path: process.env.E2E_PERSIST_DIR },
     }),
   }),
-  integrations: [react()],
+  integrations: [
+    react({
+      // No React Fast Refresh in `astro dev`. It rewrites every component
+      // to need a setup script that Astro only adds, inline, for `client:`
+      // islands, and this site has neither (the CSP forbids inline script;
+      // React is mounted by a script file, see src/pages/liste.astro).
+      // Without the setup the component throws as it loads, so in dev the
+      // list never comes alive. JSX is still compiled, by Vite itself, and
+      // saving a file reloads the page instead of patching it.
+      exclude: [/\.[jt]sx$/],
+    }),
+  ],
   vite: {
     build: {
       // Never inline a script: the CSP in src/lib/server/auth/guard.ts
