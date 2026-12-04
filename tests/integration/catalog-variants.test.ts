@@ -258,6 +258,26 @@ describe("deleteVariant", () => {
     expect(await positions(raisins.id)).toEqual([0, 1]);
   });
 
+  it("renumbers tied variants in the order they're shown", async () => {
+    // Three variants tied at 0, shown by id: a (vertes), m, z (noires).
+    const olives = await given("Olives");
+    const insert = env.DB.prepare(
+      `INSERT INTO product_variants
+         (id, product_id, name, unique_key, name_key, position, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 0, ?, ?)`,
+    );
+    await env.DB.batch([
+      insert.bind("z", olives.id, "noires", "noires", "noires", NOW, NOW),
+      insert.bind("a", olives.id, "vertes", "vertes", "vertes", NOW, NOW),
+      insert.bind("m", olives.id, "kalamata", "kalamata", "kalamata", NOW, NOW),
+    ]);
+
+    await deleteVariant(env.DB, olives.id, "m");
+
+    expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
+    expect(await positions(olives.id)).toEqual([0, 1]);
+  });
+
   it("puts a variant added after a deletion last", async () => {
     const olives = await given("Olives", ["vertes", "noires"]);
     await deleteVariant(env.DB, olives.id, olives.variants[0].id);
@@ -325,6 +345,64 @@ describe("moveVariant", () => {
 
     expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
     expect(await positions(olives.id)).toEqual([0, 1]);
+  });
+
+  it("keeps the intended order when another tab deletes a variant meanwhile", async () => {
+    // a, b, c, d at 0..3; ids chosen so that a tie between b and d would be
+    // broken in d's favour. The move reads the list, then another tab
+    // deletes a (renumbering b, c, d to 0..2), then the move writes.
+    const olives = await given("Olives");
+    const insert = env.DB.prepare(
+      `INSERT INTO product_variants
+         (id, product_id, name, unique_key, name_key, position, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    await env.DB.batch(
+      [
+        ["v-a", "a"],
+        ["v-z", "b"],
+        ["v-c", "c"],
+        ["v-b", "d"],
+      ].map(([id, name], position) =>
+        insert.bind(id, olives.id, name, name, name, position, NOW, NOW),
+      ),
+    );
+    let raced = false;
+    const racingDb = new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "batch" && !raced) {
+          return async (statements: D1PreparedStatement[]) => {
+            raced = true;
+            await deleteVariant(env.DB, olives.id, "v-a");
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    await moveVariant(racingDb, olives.id, "v-c", "up", LATER);
+
+    expect(await variantNames(olives.id)).toEqual(["c", "b", "d"]);
+    expect(await positions(olives.id)).toEqual([0, 1, 2]);
+  });
+
+  it("marks only the variants it moves as updated", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
+
+    await moveVariant(env.DB, olives.id, olives.variants[2].id, "up", LATER);
+
+    const { results } = await env.DB.prepare(
+      "SELECT name, updated_at FROM product_variants WHERE product_id = ? ORDER BY position",
+    )
+      .bind(olives.id)
+      .all<{ name: string; updated_at: number }>();
+    expect(results).toEqual([
+      { name: "vertes", updated_at: NOW },
+      { name: "kalamata", updated_at: LATER },
+      { name: "noires", updated_at: LATER },
+    ]);
   });
 
   it("survives a double-tap: two moves at once move it once", async () => {

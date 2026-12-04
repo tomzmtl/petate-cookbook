@@ -170,17 +170,21 @@ export async function moveVariant(
   if (other < 0 || other >= order.length) return { ok: true };
 
   [order[index], order[other]] = [order[other], order[index]];
+  // Every row is written, unchanged ones included: if another tab deleted a
+  // variant since the read, positions written only for the changed rows
+  // could tie with stale ones and come out in the wrong order. Only rows
+  // whose position changes get a new updated_at.
   const setPosition = db.prepare(
-    `UPDATE product_variants SET position = ?, updated_at = ?
+    `UPDATE product_variants
+     SET updated_at = CASE WHEN position = ? THEN updated_at ELSE ? END,
+         position = ?
      WHERE id = ? AND product_id = ?`,
   );
   await db.batch([
-    ...order.flatMap((v, position) =>
-      v.position === position
-        ? []
-        : [setPosition.bind(position, now, v.id, productId)],
+    ...order.map((v, position) =>
+      setPosition.bind(position, now, position, v.id, productId),
     ),
-    // A concurrent change since the read can leave a gap or a tie.
+    // A variant added or deleted since the read leaves a gap or a tie.
     renumber(db, productId),
   ]);
   return { ok: true };
