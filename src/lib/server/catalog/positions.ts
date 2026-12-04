@@ -1,6 +1,7 @@
-// The only place that knows how store-order keys are made, so the library
-// stays on the server. Keys sort byte by byte, matching the column's
-// COLLATE BINARY.
+// How things are ordered. Products: the only place that knows how
+// store-order keys are made, so the library stays on the server; keys sort
+// byte by byte, matching the column's COLLATE BINARY. Variants: integer
+// positions within their product.
 import { generateKeyBetween } from "fractional-indexing";
 
 /**
@@ -10,3 +11,9 @@ import { generateKeyBetween } from "fractional-indexing";
 export function keyBetween(lower: string | null, upper: string | null): string {
   return generateKeyBetween(lower, upper);
 }
+
+/**
+ * The order a product's variants are shown in, ties broken by id. Display,
+ * moves and renumbering all use it, so they can't disagree.
+ */
+export const VARIANT_ORDER = "position, id";

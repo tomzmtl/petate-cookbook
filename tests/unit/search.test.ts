@@ -101,6 +101,10 @@ describe("queryWords and searchKeys, for matching many products", () => {
 });
 
 describe("limitQuery", () => {
+  it("reads 200 characters", () => {
+    expect(MAX_QUERY_LENGTH).toBe(200);
+  });
+
   it("leaves a query up to the limit as it is", () => {
     const query = "a".repeat(MAX_QUERY_LENGTH);
     expect(limitQuery(query)).toBe(query);

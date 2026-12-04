@@ -10,10 +10,8 @@ import {
   validateName,
 } from "../../normalize";
 import { isUniqueViolation } from "../db/errors";
+import { VARIANT_ORDER } from "./positions";
 import type { Variant } from "./products";
-
-/** The order a product's variants are shown in, ties broken by id. */
-export const VARIANT_ORDER = "position, id";
 
 type NotFound = { ok: false; reason: "not-found" };
 type Invalid = { ok: false; reason: NameProblem };

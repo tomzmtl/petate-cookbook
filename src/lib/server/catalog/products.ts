@@ -6,8 +6,7 @@ import {
   validateName,
 } from "../../normalize";
 import { isUniqueViolation } from "../db/errors";
-import { keyBetween } from "./positions";
-import { VARIANT_ORDER } from "./variants";
+import { keyBetween, VARIANT_ORDER } from "./positions";
 
 export interface Variant {
   id: string;

@@ -10,12 +10,16 @@ export interface Searchable {
 
 /**
  * The most of a query the inventaire reads, in characters. Bounds the work
- * one request can cause, and what the page repeats in each row's link.
+ * one request can cause, and what the page repeats in each row's link. The
+ * field's maxlength counts UTF-16 units, so an emoji counts twice there: the
+ * browser stops sooner than the server, never later.
  */
 export const MAX_QUERY_LENGTH = 200;
 
 /** The query cut to MAX_QUERY_LENGTH characters (code points). */
 export function limitQuery(query: string): string {
+  // Never more code points than UTF-16 units: a short query is left as is.
+  if (query.length <= MAX_QUERY_LENGTH) return query;
   const characters = [...query];
   return characters.length <= MAX_QUERY_LENGTH
     ? query
