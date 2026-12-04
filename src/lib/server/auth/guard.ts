@@ -9,8 +9,10 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 // Defaults for every response that goes through the Worker. A page that sets
 // one of these itself keeps its own value.
 // - The policy allows nothing from other sites and no inline script. Styles
-//   may be inline because Astro inlines the CSS. The first React island will
-//   need Astro's `security.csp` (hashes) instead of loosening this by hand.
+//   may be inline because Astro inlines the CSS. React pages keep to it with
+//   no `client:` directive (that would bring Astro's inline hydration
+//   script): a script file hydrates them from a JSON data block, see
+//   src/pages/liste.astro. Don't loosen this for an island.
 // - Referrer-Policy must not be "no-referrer": browsers would then send
 //   `Origin: null` on the sign-in form post, and the Origin check below would
 //   refuse it.
