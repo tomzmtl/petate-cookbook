@@ -539,8 +539,8 @@ test.describe("liste: reordering", () => {
 
     await handle(page, c).focus();
     await page.keyboard.press("Space");
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowUp");
+    await keyboardMove(page, "ArrowUp", `« ${c} » au-dessus de « ${b} »`);
+    await keyboardMove(page, "ArrowUp", `« ${c} » au-dessus de « ${a} »`);
     await page.keyboard.press("Space");
 
     await expect
@@ -773,7 +773,11 @@ test.describe("liste: changes show at once", () => {
       .getByRole("button", { name: "Déplacer Périmé A" })
       .focus();
     await page.keyboard.press("Space");
-    await page.keyboard.press("ArrowDown");
+    await keyboardMove(
+      page,
+      "ArrowDown",
+      "« Périmé A » au-dessus de « Périmé B »",
+    );
     await page.keyboard.press("Space");
 
     await expect.poll(() => answers).toEqual([409]);
@@ -908,6 +912,22 @@ test.describe("liste: the home-screen app", () => {
     }
   });
 });
+
+/**
+ * Presses an arrow during a keyboard drag and waits for dnd-kit to announce
+ * the new place. dnd-kit only starts listening for arrows on a timer after
+ * Space, which a test can beat (a person can't): if the announcement hasn't
+ * come, the press was lost, so it presses again.
+ */
+async function keyboardMove(page: Page, key: string, announcement: string) {
+  const live = page.locator('[id^="DndLiveRegion"]');
+  await expect(async () => {
+    if (!(await live.textContent())?.includes(announcement)) {
+      await page.keyboard.press(key);
+    }
+    await expect(live).toContainText(announcement, { timeout: 500 });
+  }).toPass();
+}
 
 /** Drags with the mouse from the middle of one element to another's top edge. */
 async function mouseDrag(page: Page, from: Locator, to: Locator) {
