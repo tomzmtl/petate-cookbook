@@ -4,11 +4,14 @@
 // <ShoppingList> has no `client:` directive on purpose: Astro renders it as
 // plain HTML, and src/scripts/shopping-list.tsx hydrates it from the JSON
 // block below, so the page has no inline script and the CSP stays as it is.
+import { env } from "cloudflare:workers";
 import Base from "../layouts/Base.astro";
 import ShoppingList, { type ShoppingListProps } from "../islands/ShoppingList";
 import { writeDataBlock } from "../lib/list/data-block";
+import { listState } from "../lib/server/list/api";
+import "../styles/liste.css";
 
-const props: ShoppingListProps = {};
+const props: ShoppingListProps = await listState(env.DB);
 ---
 
 <Base title="Liste de courses">

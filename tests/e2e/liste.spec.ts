@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addProduct } from "./catalog";
 import { signIn } from "./session";
 
 // The shopping list on the phone (spec/SPEC-shopping-list.md). React is
@@ -27,7 +28,10 @@ test.beforeEach(async ({ context, baseURL }) => {
 test.describe("liste", () => {
   test("ships no executable inline script, only the JSON data block", async ({
     page,
+    baseURL,
   }) => {
+    // A name that would end the data block early if it weren't escaped.
+    await addProduct(page.request, baseURL!, "Sauce </script> piquante");
     const response = await page.request.get("/liste");
     const html = await response.text();
 
@@ -38,6 +42,9 @@ test.describe("liste", () => {
       '<script type="application/json" id="liste-data">',
     ]);
     expect(html).toMatch(/<script[^>]*\bsrc="\/_astro\/[^"]+\.js"/);
+    // Escaped wherever it appears: as text, and as \u003c in the block.
+    expect(html).not.toContain("</script> piquante");
+    expect(html).toContain("Sauce \\u003c/script\\u003e piquante");
   });
 
   test("React takes over the page cleanly, under the real CSP", async ({
@@ -52,7 +59,109 @@ test.describe("liste", () => {
     // runs effects), as a console error or a page error.
     expect(errors).toEqual([]);
     await expect(page.getByLabel("Ajouter un article")).toBeVisible();
-    await expect(page.getByText("La liste est vide.")).toBeVisible();
     await expect(page.getByRole("link", { name: "Inventaire" })).toBeVisible();
   });
 });
+
+// The list is shared by every test in the run, so each test uses product
+// names of its own and only looks at its own rows.
+test.describe("liste: adding", () => {
+  test("finds a product without its accent and adds it", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Crème de coco");
+    const errors = collectErrors(page);
+    await page.goto("/liste");
+    const field = page.getByLabel("Ajouter un article");
+
+    await field.pressSequentially("creme de co");
+    await results(page).getByRole("button", { name: "Crème de coco" }).click();
+
+    await expect(row(page, "Crème de coco")).toBeVisible();
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await page.reload();
+    await expect(row(page, "Crème de coco")).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("finds a product by its variant and adds that variant", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Olives de l’essai", [
+      "vertes",
+      "kalamatas",
+    ]);
+    await page.goto("/liste");
+
+    await page.getByLabel("Ajouter un article").pressSequentially("kalamatas");
+    const result = results(page)
+      .getByRole("listitem")
+      .filter({ hasText: "Olives de l’essai" });
+    await expect(result.getByRole("button", { name: "vertes" })).toBeVisible();
+    await result.getByRole("button", { name: "kalamatas" }).click();
+
+    await expect(row(page, "Olives de l’essai · kalamatas")).toBeVisible();
+    // Only the variant: the plain product isn't added with it.
+    await expect(row(page, "Olives de l’essai")).toHaveCount(0);
+  });
+
+  test("marks what's already on the list, and doesn't add it twice", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Riz à sushi", ["rond"]);
+    await page.goto("/liste");
+    const field = page.getByLabel("Ajouter un article");
+    await field.pressSequentially("riz a sushi");
+    await results(page).getByRole("button", { name: "Riz à sushi" }).click();
+
+    await field.pressSequentially("riz a sushi");
+
+    const result = results(page)
+      .getByRole("listitem")
+      .filter({ hasText: "Riz à sushi" });
+    await expect(
+      result.getByRole("button", { name: /Riz à sushi.*sur la liste/ }),
+    ).toBeDisabled();
+    await expect(result.getByRole("button", { name: "rond" })).toBeEnabled();
+    await expect(row(page, "Riz à sushi")).toHaveCount(1);
+  });
+
+  test("shows at most 10 results, and × clears the search", async ({
+    page,
+    baseURL,
+  }) => {
+    for (let i = 1; i <= 12; i++) {
+      await addProduct(page.request, baseURL!, `Épice d’essai ${i}`);
+    }
+    await page.goto("/liste");
+    const field = page.getByLabel("Ajouter un article");
+
+    await field.pressSequentially("epice d'essai");
+    await expect(results(page).getByRole("listitem")).toHaveCount(10);
+
+    await page.getByRole("button", { name: "Effacer" }).click();
+    await expect(field).toHaveValue("");
+    await expect(results(page).getByRole("listitem")).toHaveCount(0);
+  });
+});
+
+/** The search results under the field. */
+function results(page: Page) {
+  return page.getByRole("list", { name: "Résultats" });
+}
+
+/** A row of the list still to buy, by its exact text. */
+function row(page: Page, text: string) {
+  return page
+    .getByRole("list", { name: "À acheter" })
+    .getByRole("listitem")
+    .filter({ hasText: new RegExp(`^${escapeRegExp(text)}$`) });
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}

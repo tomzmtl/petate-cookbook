@@ -3,8 +3,22 @@
 // are tested against local D1 without Astro. Access (401 signed out, 403
 // from another site) is decided before, in auth/guard.ts. Every change
 // answers with the whole list, so the phone never drifts from the server.
+import type { ListState } from "../../list/types";
+import { listProducts } from "../catalog/products";
 import { json, readJson } from "../json";
 import { addEntry, listEntries } from "./entries";
+
+/** The list and the catalog its search needs: what /liste starts from. */
+export async function listState(db: D1Database): Promise<ListState> {
+  const [entries, products] = await Promise.all([
+    listEntries(db),
+    listProducts(db),
+  ]);
+  return {
+    entries,
+    catalog: products.map(({ id, name, variants }) => ({ id, name, variants })),
+  };
+}
 
 // Product and variant ids are UUIDs (apisserie's are kept on import). This
 // only rejects what can't be an id; the database decides if it exists.
