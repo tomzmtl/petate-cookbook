@@ -887,21 +887,43 @@ test.describe("liste: the home-screen app", () => {
     await anonymous.dispose();
   });
 
-  test("the icons can't run script when opened on their own", async ({
+  test("static files get security headers, and the SVGs can't run script", async ({
     playwright,
     baseURL,
+    page,
   }) => {
+    // Cloudflare serves these before the Worker, so they come from
+    // public/_headers, not from guard.ts.
     const anonymous = await playwright.request.newContext({ baseURL });
+    const html = await (await page.request.get("/liste")).text();
+    const script = html.match(/<script[^>]*src="(\/_astro\/[^"]+\.js)"/)![1];
 
-    for (const path of ["/icons/icon.svg", "/icons/icon-192.png"]) {
+    for (const path of [
+      "/icons/icon.svg",
+      "/icons/icon-192.png",
+      "/favicon.svg",
+      "/manifest.webmanifest",
+      script,
+    ]) {
+      const headers = (await anonymous.get(path)).headers();
+      // Exactly once: two matching rules would join into "nosniff, nosniff".
+      expect(headers["x-content-type-options"], path).toBe("nosniff");
+      expect(headers["x-frame-options"], path).toBe("DENY");
+    }
+    for (const path of ["/icons/icon.svg", "/favicon.svg"]) {
       const headers = (await anonymous.get(path)).headers();
       expect(headers["content-security-policy"], path).toBe(
         "default-src 'none'",
       );
-      expect(headers["x-content-type-options"], path).toBe("nosniff");
     }
-    const manifest = (await anonymous.get("/manifest.webmanifest")).headers();
-    expect(manifest["x-content-type-options"]).toBe("nosniff");
+    // A page from the Worker keeps guard.ts's own headers, not doubled by
+    // the static rules.
+    const workerPage = (await anonymous.get("/connexion")).headers();
+    expect(workerPage["x-content-type-options"]).toBe("nosniff");
+    expect(workerPage["x-frame-options"]).toBe("DENY");
+    expect(workerPage["content-security-policy"]).toContain(
+      "default-src 'self'",
+    );
     await anonymous.dispose();
   });
 
