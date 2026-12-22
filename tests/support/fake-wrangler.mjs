@@ -9,6 +9,8 @@
 //   before       { [call]: sql }   runs this in production first
 //   fail         { [call]: "before" | "after" | number }   fails before the
 //                command, after it, or after that many statements of a file
+//   signal       { [call]: "SIGINT" }   sends this to the script first, as
+//                Ctrl+C does, and then fails before the command
 //   emptyExport  true              the export makes an empty file
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +22,7 @@ export const LOCAL_FILE = `v3/d1/miniflare-D1DatabaseObject/${"a".repeat(64)}.sq
 export const REMOTE_FILE = "../remote.sqlite";
 export const PLAN_FILE = "../fake-wrangler.json";
 export const BOOKMARK = "00000001-00000002-00000003-made-up";
-const COUNT_FILE = "../remote-calls";
+export const COUNT_FILE = "../remote-calls";
 
 /** Runs one command line; the current folder is the temp repo. */
 export function main(args) {
@@ -105,6 +107,12 @@ function remoteCall(action) {
 
   const sql = plan.before?.[call];
   if (sql) withDatabase(REMOTE_FILE, (db) => db.exec(sql));
+
+  const signal = plan.signal?.[call];
+  if (signal) {
+    process.kill(process.ppid, signal);
+    stop("made-up interruption");
+  }
 
   const failure = plan.fail?.[call];
   if (failure === "before") stop("made-up failure");

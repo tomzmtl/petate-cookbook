@@ -3,10 +3,12 @@ import { fingerprint } from "../../scripts/lib/db-state.mjs";
 import {
   compareMigrations,
   compareWithLastPush,
+  compareWithLastCheck,
   flagProblem,
   lastPushValue,
   parseFlags,
   parseLastPush,
+  pushResult,
 } from "../../scripts/lib/push-guard.mjs";
 
 type Rows = Record<string, Record<string, string | number | null>[]>;
@@ -230,5 +232,54 @@ describe("compareMigrations", () => {
 
     expect(equal).toBe(false);
     expect(problems).toEqual([]);
+  });
+});
+
+describe("compareWithLastCheck", () => {
+  const now = { lastPush: "{}", fingerprint: "a" };
+
+  it("says same for the production that the check read", () => {
+    const text = JSON.stringify({ ...now, checkedAt: "x", tables: {} });
+
+    expect(compareWithLastCheck(text, now)).toBe("same");
+    expect(
+      compareWithLastCheck('{"lastPush":null,"fingerprint":"a"}', {
+        ...now,
+        lastPush: null,
+      }),
+    ).toBe("same");
+  });
+
+  it.each([
+    ["other data", { ...now, fingerprint: "b" }],
+    ["another last_push", { ...now, lastPush: "{ }" }],
+    ["a last_push that is gone", { ...now, lastPush: null }],
+  ])("says changed for %s", (_, other) => {
+    expect(compareWithLastCheck(JSON.stringify(now), other)).toBe("changed");
+  });
+
+  it.each([null, "", "{", "null", "[]", "{}", '{"fingerprint":"a"}'])(
+    "says missing for %j",
+    (text) => {
+      expect(compareWithLastCheck(text, now)).toBe("missing");
+    },
+  );
+});
+
+describe("pushResult", () => {
+  const before = { lastPush: "1", fingerprint: "old", pushed: "old" };
+  const wanted = { lastPush: "2", fingerprint: "new" };
+
+  it.each([
+    ["complete", { lastPush: "2", fingerprint: "new", pushed: "new" }],
+    // A table that only production has isn't in the pushed fingerprint.
+    ["complete", { lastPush: "2", fingerprint: "more", pushed: "new" }],
+    ["unchanged", before],
+    ["partial", { lastPush: "1", fingerprint: "new", pushed: "new" }],
+    ["partial", { lastPush: "2", fingerprint: "old", pushed: "old" }],
+    ["partial", { lastPush: "1", fingerprint: "half", pushed: "half" }],
+    ["not known", null],
+  ])("says %s", (result, after) => {
+    expect(pushResult({ before, wanted, after })).toBe(result);
   });
 });

@@ -6,6 +6,7 @@
 // silently overwrite that.
 
 import { fingerprint } from "./db-state.mjs";
+import { insertRow } from "./sql.mjs";
 
 /**
  * @typedef {import("./db-state.mjs").Schema} Schema
@@ -15,6 +16,8 @@ import { fingerprint } from "./db-state.mjs";
  * @typedef {{ apply: boolean, first: boolean, overwrite: boolean }} Flags
  * @typedef {{ table: string, before: number, now: number | null }} Change
  *   counts of rows; `now` is null for a table that no longer exists
+ * @typedef {{ lastPush: string | null, fingerprint: string }} Production
+ *   the text of `last_push`, and the fingerprint of all the data tables
  */
 
 /**
@@ -63,6 +66,17 @@ export function flagProblem({ first, overwrite }, hasLastPush) {
 export function lastPushValue({ pushedAt, state }) {
   const { fingerprint, tables } = state;
   return JSON.stringify({ pushedAt, fingerprint, tables });
+}
+
+/**
+ * The last statement of a push: writes that value over an earlier one.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function lastPushStatement(value) {
+  const insert = insertRow("meta", { key: "last_push", value });
+  return `${insert} ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
 }
 
 /**
@@ -120,6 +134,61 @@ export async function compareWithLastPush(lastPush, schema, rows) {
       now: tables[table]?.count ?? null,
     }));
   return { result: changes.length > 0 ? "changed" : "unchanged", changes };
+}
+
+/**
+ * Whether production is still what the last check read: the owner's go is for
+ * the counts of that check. A file that isn't a check counts as missing.
+ *
+ * @param {string | null} text the content of last-check.json, if it exists
+ * @param {Production} now
+ * @returns {"same" | "changed" | "missing"}
+ */
+export function compareWithLastCheck(text, now) {
+  let saved;
+  try {
+    saved = JSON.parse(text ?? "null");
+  } catch {
+    saved = null;
+  }
+  if (
+    typeof saved?.fingerprint !== "string" ||
+    (saved.lastPush !== null && typeof saved.lastPush !== "string")
+  ) {
+    return "missing";
+  }
+  return sameProduction(saved, now) ? "same" : "changed";
+}
+
+/**
+ * @param {Production} a
+ * @param {Production} b
+ */
+export function sameProduction(a, b) {
+  return a.lastPush === b.lastPush && a.fingerprint === b.fingerprint;
+}
+
+/**
+ * What a push did, whatever Wrangler said about it. `pushed` is the
+ * fingerprint over the pushed tables and columns only. `after` is null when
+ * production couldn't be read.
+ *
+ * @param {{
+ *   before: Production,
+ *   wanted: { lastPush: string, fingerprint: string },
+ *   after: (Production & { pushed: string }) | null,
+ * }} states
+ * @returns {"complete" | "unchanged" | "partial" | "not known"}
+ */
+export function pushResult({ before, wanted, after }) {
+  if (after === null) return "not known";
+  if (
+    after.lastPush === wanted.lastPush &&
+    after.pushed === wanted.fingerprint
+  ) {
+    return "complete";
+  }
+  return sameProduction(before, after) ? "unchanged" : "partial";
 }
 
 /**

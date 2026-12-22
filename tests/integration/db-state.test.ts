@@ -7,6 +7,12 @@ import {
   readRows,
   readSchema,
 } from "../../scripts/lib/db-state.mjs";
+import {
+  compareWithLastPush,
+  lastPushStatement,
+  lastPushValue,
+  parseLastPush,
+} from "../../scripts/lib/push-guard.mjs";
 import { insertRow } from "../../scripts/lib/sql.mjs";
 
 async function run(statements: string[]) {
@@ -61,7 +67,7 @@ function entry(id: string, productId: string, variantId: string | null) {
 
 const HARD_TEXT = "l'un \"deux\"; '); -- x\r\nligne\n👩‍🍳 🫒 cre\u0300me";
 
-const EXTRA_TABLES = ["essai_recipes", "essai_photos"];
+const EXTRA_TABLES = ["essai_recipes", "essai_photos", "essai_new"];
 const dropExtraTables = () =>
   run(EXTRA_TABLES.map((table) => `DROP TABLE IF EXISTS ${table}`));
 
@@ -165,6 +171,51 @@ describe("a database with the migrations", () => {
     await run(statements);
 
     expect((await readState()).state).toEqual(source.state);
+  });
+
+  it("runs a push file, whose last_push then guards the data", async () => {
+    const source = await readState();
+    const push = [
+      ...copyStatements(source.schema, source.rows),
+      lastPushStatement(
+        lastPushValue({
+          pushedAt: "2026-12-22T12:00:00.000Z",
+          state: source.state,
+        }),
+      ),
+    ];
+    const guard = async () => {
+      const { schema, rows, lastPush } = await readState();
+      return compareWithLastPush(parseLastPush(lastPush), schema, rows);
+    };
+    await run([
+      "DELETE FROM products",
+      product("p9", "Produit neuf"),
+      insertRow("meta", { key: "last_push", value: "an earlier one" }),
+    ]);
+
+    await run(push);
+
+    expect((await readState()).state).toEqual(source.state);
+    expect((await guard()).result).toBe("unchanged");
+
+    // What a later migration can do.
+    await run([
+      "ALTER TABLE list_entries ADD COLUMN essai TEXT DEFAULT 'x'",
+      "CREATE TABLE essai_new (id TEXT PRIMARY KEY)",
+      "INSERT INTO essai_new VALUES ('a')",
+    ]);
+    try {
+      expect((await guard()).result).toBe("unchanged");
+
+      await run(["UPDATE list_entries SET in_cart = 0"]);
+      expect(await guard()).toEqual({
+        result: "changed",
+        changes: [{ table: "list_entries", before: 2, now: 2 }],
+      });
+    } finally {
+      await run(["ALTER TABLE list_entries DROP COLUMN essai"]);
+    }
   });
 
   it("refuses a BLOB", async () => {

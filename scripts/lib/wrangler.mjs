@@ -71,6 +71,44 @@ export function migrateLocal(dir) {
   ]);
 }
 
+/**
+ * Saves all of production as a SQL file, showing Wrangler's output. Returns
+ * whether that worked.
+ *
+ * @param {string} file
+ * @returns {boolean}
+ */
+export function exportRemote(file) {
+  return (
+    run([
+      ...["d1", "export", "DB", "--remote"],
+      ...["--output", file, "--skip-confirmation"],
+    ]) === 0
+  );
+}
+
+/**
+ * The Time Travel bookmark of production as it is now. Throws, with
+ * Wrangler's output, on a failure.
+ *
+ * @returns {string}
+ */
+export function remoteBookmark() {
+  const { status, stdout, stderr, error } = spawnSync(
+    WRANGLER,
+    ["d1", "time-travel", "info", "DB", "--json"],
+    { encoding: "utf8" },
+  );
+  if (error) throw error;
+  const bookmark = status === 0 ? parse(stdout)?.bookmark : null;
+  if (typeof bookmark !== "string" || bookmark === "") {
+    throw new Error(
+      `Wrangler gave no bookmark (exit code ${status}):\n${stdout}${stderr}`,
+    );
+  }
+  return bookmark;
+}
+
 /** @param {Target} target */
 function targetFlags(target) {
   return target === "remote"
