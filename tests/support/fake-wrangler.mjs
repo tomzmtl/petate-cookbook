@@ -9,8 +9,8 @@
 //   before       { [call]: sql }   runs this in production first
 //   fail         { [call]: "before" | "after" | number }   fails before the
 //                command, after it, or after that many statements of a file
-//   signal       { [call]: "SIGINT" }   sends this to the script first, as
-//                Ctrl+C does, and then fails before the command
+//   signal       { [call]: "SIGINT" }   sends this to the script first; the
+//                command still runs, unless "fail" stops it too
 //   emptyExport  true              the export makes an empty file
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -109,10 +109,7 @@ function remoteCall(action) {
   if (sql) withDatabase(REMOTE_FILE, (db) => db.exec(sql));
 
   const signal = plan.signal?.[call];
-  if (signal) {
-    process.kill(process.ppid, signal);
-    stop("made-up interruption");
-  }
+  if (signal) process.kill(process.ppid, signal);
 
   const failure = plan.fail?.[call];
   if (failure === "before") stop("made-up failure");

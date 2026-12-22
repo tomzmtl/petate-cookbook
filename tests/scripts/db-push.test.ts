@@ -38,6 +38,7 @@ const OPTIONS = { concurrent: true, timeout: 30_000 };
 const EXPORT = 4;
 const BOOKMARK_CALL = 5;
 const SECOND_READ = 6;
+const LAST_READ = 8;
 const FILE = 9;
 const VERIFY = 10;
 const PUSH_FILES = /^\d{4}-\d{2}-\d{2}-\d{6}/;
@@ -871,6 +872,24 @@ describe("db-push.mjs --apply", OPTIONS, () => {
     expect(has(LAST_PUSH)).toBe(false);
   });
 
+  // Only the script gets the signal, so the read itself still works.
+  it.each(["SIGINT", "SIGTERM"])(
+    "ends on %s during the last read, before the import",
+    async (signal) => {
+      const { plan, has, apply, makeChecked, remoteProducts, otherCalls } =
+        setUp();
+      await makeChecked();
+      plan({ signal: { [LAST_READ]: signal } });
+
+      const result = await apply("--first");
+
+      expect(result.status).not.toBe(0);
+      expect(otherCalls()).toEqual(["export", "time-travel"]);
+      expect(remoteProducts()).toEqual(["p1"]);
+      expect(has(LAST_PUSH)).toBe(false);
+    },
+  );
+
   it.each([
     ["the export fails", { fail: { [EXPORT]: "before" } }],
     ["the export is empty", { emptyExport: true }],
@@ -965,7 +984,8 @@ describe("db-push.mjs --apply", OPTIONS, () => {
     it("still looks at production when someone interrupts it", async () => {
       const { plan, apply, makeChecked, expectRestoreOffered } = setUp();
       await makeChecked();
-      plan({ signal: { [FILE]: "SIGINT" } });
+      // Ctrl+C also ends Wrangler.
+      plan({ signal: { [FILE]: "SIGINT" }, fail: { [FILE]: "before" } });
 
       const result = await apply("--first");
 

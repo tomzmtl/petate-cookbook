@@ -228,9 +228,6 @@ async function push({ sql, pushedAt, lastPush, state, before }) {
   // A check is good for one push. After one that failed, D1 can still finish
   // the import, so the next push needs a new look at production.
   rmSync(LAST_CHECK);
-  // Ctrl+C also reaches Wrangler, and ends it. This script goes on, to say
-  // what happened to production.
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {});
 
   const now = await readSide("remote");
   if (
@@ -243,7 +240,10 @@ async function push({ sql, pushedAt, lastPush, state, before }) {
       `Somebody changed production during the push. Look again: ${CHECK}`,
     );
   }
-  // Nothing may come between that read and this.
+  // Nothing slow may come between that read and the import. Until here, a stop
+  // signal ends the script. From here, it goes on, to say what happened to
+  // production: Ctrl+C also reaches Wrangler, and ends it.
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {});
   let wranglerProblem = null;
   try {
     if (!executeFile("remote", `${files}.sql`)) {
