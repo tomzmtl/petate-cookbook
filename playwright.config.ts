@@ -10,7 +10,7 @@ const PHONE = /(inventaire|liste).*\.spec\.ts$/;
 // tests (one of them empties the list), in a project of its own.
 const LIST_BUDGET = /liste-budget\.spec\.ts$/;
 // The e2e server's own local D1 (see tests/e2e/prepare-db.mjs).
-const E2E_PERSIST_DIR = ".wrangler/e2e-state";
+const LOCAL_STATE_DIR = ".wrangler/e2e-state";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -46,7 +46,7 @@ export default defineConfig({
     // in the foreground, so Playwright owns the server; without it, Astro
     // backgrounds itself when an agent runs it and Playwright sees it exit.
     command: `node tests/e2e/prepare-db.mjs && npm run build && node tests/e2e/use-test-secrets.mjs && npm run preview -- --port ${PORT} --ignore-lock`,
-    env: { E2E_PERSIST_DIR },
+    env: { LOCAL_STATE_DIR },
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: false,
     timeout: 120_000,

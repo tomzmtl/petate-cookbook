@@ -2,8 +2,9 @@ import { expect, test, type APIRequestContext } from "@playwright/test";
 import { signIn } from "./session";
 
 // Runs in the iphone-webkit project, against the e2e server's own D1
-// (.wrangler/e2e-state, see prepare-db.mjs), never the dev one. The data is
-// shared by every test in a run, so each test uses names no other test uses.
+// (.wrangler/e2e-state, see prepare-db.mjs), never the real data (data/d1) or
+// the sandbox (.wrangler/state). The data is shared by every test in a run, so
+// each test uses names no other test uses.
 
 /** Creates a product the way the page's form does, for test setup; returns its id. */
 async function addProduct(

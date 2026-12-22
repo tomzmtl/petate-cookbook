@@ -62,6 +62,23 @@ The dev server reads `.dev.vars` when it starts: restart it after changing a sec
 
 React components don't hot-reload in dev (no Fast Refresh, see `astro.config.mjs`): saving one reloads the page. The shopping list is at http://localhost:4321/liste; it can be added to a phone's home screen as "Apisserie".
 
+### The local databases
+
+Each one is a folder that git ignores, and each has its own dev command and port, so they can run side by side:
+
+| Data | Folder | Start the site | Port | Apply migrations |
+| --- | --- | --- | --- | --- |
+| The real data | `data/d1/` | `npm run dev` | 4321 | `npm run db:migrate:local`, only on `main` |
+| The sandbox: test data | `.wrangler/state/` | `npm run dev:sandbox` | 4331 | `npm run db:migrate:sandbox`, on any branch |
+| A rehearsal of the import | `data/rehearsal-d1/` | `npm run dev:rehearsal` | 4332 | made again by each rehearsal |
+
+The e2e tests have one more, `.wrangler/e2e-state/` (see "Tests").
+
+- To try something by hand with test data, use the sandbox, never the real data. A bare `astro dev` or `wrangler dev` uses the sandbox too.
+- Each dev command prints the folder of its database, and stops if its port is taken. `-- --port <number>` picks another one.
+- `npm run dev` also stops if this folder already has a dev server (see `npx astro dev status`), whatever database that one uses. `npx astro dev stop` stops it. `dev:sandbox` and `dev:rehearsal` run in the foreground: stop them with Ctrl+C.
+- Start them one after the other: two that start in the same second can want the same debugger port.
+
 ## Tests
 
 ```sh
@@ -70,7 +87,7 @@ npm test            # Vitest: unit, integration and scripts
 npm run test:e2e    # Playwright against the built Worker
 ```
 
-The first e2e run needs the browser: `npx playwright install webkit`. The e2e suite builds the site and serves it with made-up secrets, never the ones in `.dev.vars`, and with its own local D1 in `.wrangler/e2e-state`, recreated and migrated at each run, so tests never write into the dev database.
+The first e2e run needs the browser: `npx playwright install webkit`. The e2e suite builds the site and serves it with made-up secrets, never the ones in `.dev.vars`, and with its own local D1 in `.wrangler/e2e-state`, recreated and migrated at each run, so tests never write into the real data or the sandbox.
 
 All e2e tests share that one D1 and one shopping list, so each test uses product names of its own and only looks at its own rows. `tests/e2e/liste-budget.spec.ts` fills the list with 50 entries, so it runs last, in its own Playwright project that depends on the phone tests: running that file alone runs them too, and it's skipped if one of them fails.
 

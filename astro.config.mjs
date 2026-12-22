@@ -12,10 +12,12 @@ export default defineConfig({
   adapter: cloudflare({
     // No image transforms yet, so no Cloudflare Images binding.
     imageService: "passthrough",
-    // The e2e server keeps its local D1 apart from the dev one
-    // (see tests/e2e/prepare-db.mjs). Unset, the default .wrangler/state.
-    ...(process.env.E2E_PERSIST_DIR && {
-      persistState: { path: process.env.E2E_PERSIST_DIR },
+    // Which local D1 to use. scripts/dev.mjs sets it for each dev command
+    // (the real data is in data/d1), playwright.config.ts for the e2e server.
+    // Unset, the default: the sandbox in .wrangler/state, so a bare
+    // `astro dev` never touches the real data.
+    ...(process.env.LOCAL_STATE_DIR && {
+      persistState: { path: process.env.LOCAL_STATE_DIR },
     }),
   }),
   integrations: [

@@ -6,7 +6,9 @@
     "node": ">=22.23.4"
   },
   "scripts": {
-    "dev": "astro dev",
+    "dev": "node scripts/dev.mjs real",
+    "dev:sandbox": "node scripts/dev.mjs sandbox",
+    "dev:rehearsal": "node scripts/dev.mjs rehearsal",
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
@@ -15,7 +17,8 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:local": "node scripts/db-migrate.mjs local",
+    "db:migrate:sandbox": "node scripts/db-migrate.mjs sandbox",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "deploy": "npm run check && npm test && npm run test:e2e && astro build && node scripts/check-public-assets.mjs && wrangler deploy",
     "auth:set-password": "node scripts/set-password.mjs"
