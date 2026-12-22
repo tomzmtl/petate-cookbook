@@ -121,7 +121,7 @@ npm run db:push -- --apply   # pushes what the last check showed
 
 Each push needs a new `--check`, and `--apply` refuses if production or the local data has changed since. It also refuses if the migrations aren't the same on both sides, or if `migrations/` has uncommitted changes.
 
-**The guard.** Each push records in production what the data was. If production's data is different at the next push, somebody changed it there, and the push refuses rather than overwrite that. A table that is newer than the last push counts as changed when it has rows in production. Two flags of `--apply` go past the guard; read the counts of `--check` first:
+**The guard.** Each push records in production what the data was. If production's data is different at the next push, somebody changed it there, and the push refuses rather than overwrite that. A table that is newer than the last push counts as changed when it has rows in production. The guard doesn't see a value that somebody typed in production in a column that is newer than the last push: the push overwrites it, and the way back is the safety copy (below). Two flags of `--apply` go past the guard; read the counts of `--check` first:
 
 - `--first`: for the first push, when production has no record yet.
 - `--overwrite-production`: for one push that discards what changed in production.
