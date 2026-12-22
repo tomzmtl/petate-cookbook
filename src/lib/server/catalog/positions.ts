@@ -2,7 +2,7 @@
 // store-order keys are made, so the library stays on the server; keys sort
 // byte by byte, matching the column's COLLATE BINARY. Variants: integer
 // positions within their product.
-import { generateKeyBetween } from "fractional-indexing";
+import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 
 /**
  * A key strictly between `lower` and `upper`. Either may be null for an open
@@ -10,6 +10,11 @@ import { generateKeyBetween } from "fractional-indexing";
  */
 export function keyBetween(lower: string | null, upper: string | null): string {
   return generateKeyBetween(lower, upper);
+}
+
+/** `count` keys in ascending order, for filling an empty catalog at once. */
+export function keysInOrder(count: number): string[] {
+  return generateNKeysBetween(null, null, count);
 }
 
 /**

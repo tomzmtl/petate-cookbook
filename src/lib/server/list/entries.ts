@@ -1,6 +1,7 @@
 // The shopping list's entries (spec/SPEC-shopping-list.md): one per
 // (product, variant) pair, enforced by the list_entries_pair index.
-// `recipes` and `catalog-import` add entries through addEntry.
+// `recipes` adds entries through addEntry. `catalog-import` doesn't: it
+// inserts its entries in its SQL file, on an empty list.
 import type { ListEntry } from "../../list/types";
 import { VARIANT_ORDER } from "../catalog/positions";
 
