@@ -9,8 +9,14 @@ const PHONE = /(inventaire|liste).*\.spec\.ts$/;
 // Fills the shared list with 50 entries, so it runs after the other phone
 // tests (one of them empties the list), in a project of its own.
 const LIST_BUDGET = /liste-budget\.spec\.ts$/;
+// Reads a catalog made by `import:catalog`, on a server and a D1 of its own:
+// the imported list entries would be in the way of the other list tests.
+const IMPORT = /import\.spec\.ts$/;
+const IMPORT_PORT = 4323;
 // The e2e server's own local D1 (see tests/e2e/prepare-db.mjs).
 const LOCAL_STATE_DIR = ".wrangler/e2e-state";
+// The one that tests/e2e/prepare-import.mjs makes.
+const IMPORT_STATE_DIR = ".wrangler/e2e-import/data/d1";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -22,7 +28,7 @@ export default defineConfig({
   projects: [
     {
       name: "ipad-webkit",
-      testIgnore: PHONE,
+      testIgnore: [PHONE, IMPORT],
       use: { ...devices["iPad (gen 6) landscape"] },
     },
     {
@@ -38,17 +44,36 @@ export default defineConfig({
       dependencies: ["iphone-webkit"],
       use: { ...devices["iPhone 15"] },
     },
+    {
+      name: "iphone-import",
+      testMatch: IMPORT,
+      use: {
+        ...devices["iPhone 15"],
+        baseURL: `http://localhost:${IMPORT_PORT}`,
+      },
+    },
   ],
-  webServer: {
-    // prepare-db.mjs gives the run a fresh D1 of its own.
-    // use-test-secrets.mjs swaps the build's copy of the local secrets for
-    // made-up test ones (see that file). --ignore-lock keeps `astro preview`
-    // in the foreground, so Playwright owns the server; without it, Astro
-    // backgrounds itself when an agent runs it and Playwright sees it exit.
-    command: `node tests/e2e/prepare-db.mjs && npm run build && node tests/e2e/use-test-secrets.mjs && npm run preview -- --port ${PORT} --ignore-lock`,
-    env: { LOCAL_STATE_DIR },
-    url: `http://localhost:${PORT}/`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  // Playwright starts these one after the other, each when the one before
+  // answers, so the second can serve the build of the first.
+  webServer: [
+    {
+      // prepare-db.mjs gives the run a fresh D1 of its own.
+      // use-test-secrets.mjs swaps the build's copy of the local secrets for
+      // made-up test ones (see that file). --ignore-lock keeps `astro preview`
+      // in the foreground, so Playwright owns the server; without it, Astro
+      // backgrounds itself when an agent runs it and Playwright sees it exit.
+      command: `node tests/e2e/prepare-db.mjs && npm run build && node tests/e2e/use-test-secrets.mjs && npm run preview -- --port ${PORT} --ignore-lock`,
+      env: { LOCAL_STATE_DIR },
+      url: `http://localhost:${PORT}/`,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command: `node tests/e2e/prepare-import.mjs && npm run preview -- --port ${IMPORT_PORT} --ignore-lock`,
+      env: { LOCAL_STATE_DIR: IMPORT_STATE_DIR },
+      url: `http://localhost:${IMPORT_PORT}/`,
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
 });
