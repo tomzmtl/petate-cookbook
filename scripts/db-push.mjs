@@ -133,11 +133,14 @@ async function compare() {
   const noProduct = local?.rows.products?.length === 0;
 
   if (!local) console.log(NO_DATABASE);
-  console.log(
-    migrations.equal
-      ? `Migrations: the same ${files.length} on both sides`
-      : ["Migrations:", ...migrations.problems].join("\n  "),
-  );
+  if (migrations.equal) {
+    console.log(`Migrations: the same ${files.length} on both sides`);
+  } else if (migrations.problems.length > 0) {
+    console.log(["Migrations:", ...migrations.problems].join("\n  "));
+  } else {
+    // Only without a local database, which the line above already names.
+    console.log(`Migrations: production has all ${files.length}`);
+  }
   printGuard(guard, lastPush);
   printCounts(local, remote);
 

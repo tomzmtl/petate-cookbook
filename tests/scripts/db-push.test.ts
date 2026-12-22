@@ -383,6 +383,19 @@ describe("db-push.mjs --check", OPTIONS, () => {
     expectOnlyReads();
   });
 
+  it("without a local database, says that production has all migrations", async () => {
+    const { migrate, check } = setUp();
+    migrate("remote");
+
+    const result = await check();
+
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(
+      `Migrations: production has all ${MIGRATIONS.length}`,
+    );
+    expect(result.output).toContain("npm run db:migrate:local");
+  });
+
   it("says that a table isn't in production yet", async () => {
     const { repo, sql, recordPush, check, has, expectOnlyReads, makeSides } =
       setUp();
