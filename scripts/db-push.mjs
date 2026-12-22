@@ -357,7 +357,7 @@ function printGuard({ result, changes }, lastPush) {
   );
   for (const { table, before, now } of changes) {
     console.log(
-      `  ${table}: ${before} at the last push, ${now === null ? "gone" : now} now`,
+      `  ${table}: ${before ?? "not there"} at the last push, ${now === null ? "gone" : now} now`,
     );
   }
 }

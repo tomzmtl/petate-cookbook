@@ -203,7 +203,6 @@ describe("a database with the migrations", () => {
     await run([
       "ALTER TABLE list_entries ADD COLUMN essai TEXT DEFAULT 'x'",
       "CREATE TABLE essai_new (id TEXT PRIMARY KEY)",
-      "INSERT INTO essai_new VALUES ('a')",
     ]);
     try {
       expect((await guard()).result).toBe("unchanged");
@@ -212,6 +211,13 @@ describe("a database with the migrations", () => {
       expect(await guard()).toEqual({
         result: "changed",
         changes: [{ table: "list_entries", before: 2, now: 2 }],
+      });
+
+      await run(["INSERT INTO essai_new VALUES ('a')"]);
+      expect((await guard()).changes).toContainEqual({
+        table: "essai_new",
+        before: null,
+        now: 1,
       });
     } finally {
       await run(["ALTER TABLE list_entries DROP COLUMN essai"]);

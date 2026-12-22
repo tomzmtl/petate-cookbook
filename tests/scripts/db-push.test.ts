@@ -318,6 +318,29 @@ describe("db-push.mjs --check", OPTIONS, () => {
     expectOnlyReads();
   });
 
+  it("refuses when a table that is newer than the last push has rows", async () => {
+    const { repo, sql, recordPush, check, makeSides } = setUp();
+    makeSides();
+    await recordPush();
+    const file = "9999_essai.sql";
+    writeFileSync(join(repo.dir, "migrations", file), "SELECT 1;");
+    for (const side of ["local", "remote"] as const) {
+      sql(
+        side,
+        `CREATE TABLE essai (id TEXT PRIMARY KEY);
+         INSERT INTO d1_migrations (name) VALUES ('${file}')`,
+      );
+    }
+    expect((await check()).status).toBe(0);
+    sql("remote", "INSERT INTO essai VALUES ('x'), ('y')");
+
+    const result = await check();
+
+    expect(result.status).toBe(1);
+    expect(result.output).toMatch(/essai: not there at the last push, 2 now/);
+    expect(result.output).toContain("--overwrite-production");
+  });
+
   it("says when there is nothing to push, and writes the time of the check", async () => {
     const {
       migrate,

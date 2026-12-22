@@ -121,12 +121,12 @@ npm run db:push -- --apply   # pushes what the last check showed
 
 Each push needs a new `--check`, and `--apply` refuses if production has changed since. It also refuses if the migrations aren't the same on both sides, or if `migrations/` has uncommitted changes.
 
-**The guard.** Each push records in production what the data was. If production's data is different at the next push, somebody changed it there, and the push refuses rather than overwrite that. Two flags of `--apply` go past the guard; read the counts of `--check` first:
+**The guard.** Each push records in production what the data was. If production's data is different at the next push, somebody changed it there, and the push refuses rather than overwrite that. A table that is newer than the last push counts as changed when it has rows in production. Two flags of `--apply` go past the guard; read the counts of `--check` first:
 
 - `--first`: for the first push, when production has no record yet.
 - `--overwrite-production`: for one push that discards what changed in production.
 
-A migration that changes values in existing rows also sets off the guard. So run `--check` just before `npm run db:migrate:remote`: if the guard passes then and refuses afterwards, compare the tables it names with those of the migration.
+A migration that changes values in existing rows, or that puts rows in a new table, also sets off the guard. So run `--check` just before `npm run db:migrate:remote`: if the guard passes then and refuses afterwards, compare the tables it names with those of the migration.
 
 **The safety copy.** Before it writes, a push saves production in `data/push/<time>-prod-before.sql`, and its Time Travel bookmark beside it. Afterwards, it reads production again and says whether the push is complete. If it isn't, the script prints the bookmark and never restores anything itself. To bring production back to that point, which undoes every later change there:
 

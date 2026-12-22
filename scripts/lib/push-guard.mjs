@@ -14,8 +14,9 @@ import { insertRow } from "./sql.mjs";
  * @typedef {Awaited<ReturnType<typeof fingerprint>>} State
  * @typedef {State & { pushedAt: string }} LastPush `pushedAt` is an ISO time in UTC
  * @typedef {{ apply: boolean, first: boolean, overwrite: boolean }} Flags
- * @typedef {{ table: string, before: number, now: number | null }} Change
- *   counts of rows; `now` is null for a table that no longer exists
+ * @typedef {{ table: string, before: number | null, now: number | null }} Change
+ *   counts of rows; `before` is null for a table that the last push didn't
+ *   have, and `now` for one that no longer exists
  * @typedef {{ lastPush: string | null, fingerprint: string }} Production
  *   the text of `last_push`, and the fingerprint of all the data tables
  */
@@ -112,7 +113,8 @@ export function parseLastPush(text) {
 /**
  * Whether production's data is still what the last push left, over the
  * tables and columns that existed then. So a migration that adds one is no
- * change, but one that is gone is.
+ * change, but one that is gone is. A table that is newer than the push counts
+ * as soon as it has rows, because the next push would delete them.
  *
  * @param {LastPush | null} lastPush
  * @param {Schema} schema
@@ -124,6 +126,7 @@ export async function compareWithLastPush(lastPush, schema, rows) {
 
   const { tables } = await fingerprint(schema, rows, lastPush.tables);
   // The columns are in the fingerprint, so a missing one changes it.
+  /** @type {Change[]} */
   const changes = Object.entries(lastPush.tables)
     .filter(([name, before]) => {
       return tables[name]?.fingerprint !== before.fingerprint;
@@ -133,6 +136,12 @@ export async function compareWithLastPush(lastPush, schema, rows) {
       before: before.count,
       now: tables[table]?.count ?? null,
     }));
+  for (const table of Object.keys(schema.tables)) {
+    const now = rows[table].length;
+    if (!Object.hasOwn(lastPush.tables, table) && now > 0) {
+      changes.push({ table, before: null, now });
+    }
+  }
   return { result: changes.length > 0 ? "changed" : "unchanged", changes };
 }
 

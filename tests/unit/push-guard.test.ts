@@ -13,12 +13,16 @@ import {
 
 type Rows = Record<string, Record<string, string | number | null>[]>;
 
-/** A schema with the columns of each table's first row. */
+/** A schema with the columns of each table's first row, or only an id. */
 function stateOf(rows: Rows) {
   const tables = Object.fromEntries(
     Object.entries(rows).map(([name, [first]]) => [
       name,
-      { columns: Object.keys(first), primaryKey: ["id"], references: [] },
+      {
+        columns: Object.keys(first ?? { id: "" }),
+        primaryKey: ["id"],
+        references: [],
+      },
     ]),
   );
   return { schema: { tables, migrations: [], meta: true }, rows };
@@ -153,14 +157,26 @@ describe("compareWithLastPush", () => {
     });
   });
 
-  it("isn't disturbed by a new column or a new table", async () => {
+  it("isn't disturbed by a new column or a new table with no rows", async () => {
     const now = {
       products: ROWS.products.map((row) => ({ ...row, note: null })),
       list_entries: ROWS.list_entries,
-      recipes: [{ id: "r1" }],
+      recipes: [],
     };
 
-    expect((await compare(ROWS, now)).result).toBe("unchanged");
+    expect(await compare(ROWS, now)).toEqual({
+      result: "unchanged",
+      changes: [],
+    });
+  });
+
+  it("counts a new table with rows as a change", async () => {
+    const now = { ...ROWS, recipes: [{ id: "r1" }, { id: "r2" }], notes: [] };
+
+    expect(await compare(ROWS, now)).toEqual({
+      result: "changed",
+      changes: [{ table: "recipes", before: null, now: 2 }],
+    });
   });
 
   it("counts a missing table or column as a change", async () => {
