@@ -25,9 +25,10 @@ src/lib/           Shared by server and browser, no server imports: name normali
 src/lib/server/    Server only: auth (access rules in guard.ts and routes.ts), db, catalog, list (D1 access and API handlers)
 src/middleware.ts  Applies guard.ts's access rules and security headers to every request
 src/styles/        Plain CSS
-migrations/        D1 migrations, applied in order
+migrations/        D1 migrations, applied in order: the only source of the schema, locally and in production
 public/            Static files, served before the Worker; each must be listed in scripts/lib/public-assets.mjs
-scripts/           The owner's command-line scripts (set-password) and the deploy's checks
+scripts/           The owner's command-line scripts (dev servers, local migrations, import, push, set-password) and the deploy's checks
+scripts/lib/       What those scripts share; the import's and the push's rules are pure functions, tested in tests/unit/
 tests/             unit/ and integration/ (Vitest in workerd, real local D1), e2e/ (Playwright, WebKit), scripts/ (Node)
 ```
 
@@ -78,6 +79,64 @@ The e2e tests have one more, `.wrangler/e2e-state/` (see "Tests").
 - Each dev command prints the folder of its database, and stops if its port is taken. `-- --port <number>` picks another one.
 - `npm run dev` also stops if this folder already has a dev server (see `npx astro dev status`), whatever database that one uses. `npx astro dev stop` stops it. `dev:sandbox` and `dev:rehearsal` run in the foreground: stop them with Ctrl+C.
 - Start them one after the other: two that start in the same second can want the same debugger port.
+
+## Importing the catalog from apisserie
+
+apisserie is the shopping-list app that this one replaces. Its products, tags and store order are imported once, into the real local data. Everything these commands write is in `data/`: it's personal data, git ignores it, and it must stay that way.
+
+Stop `npm run dev` before an import, and `npm run dev:rehearsal` before a rehearsal: beside a dev server, some writes fail.
+
+1. **Snapshot.** This reads apisserie's two DynamoDB tables with the AWS CLI and your credentials, and changes nothing there. It saves them in `data/apisserie/<YYYY-MM-DD>/`; a second snapshot on the same day replaces the first.
+
+   ```sh
+   npm run import:snapshot
+   ```
+
+2. **Rehearsal**, on any branch. This imports the newest snapshot into a database of its own, `data/rehearsal-d1/`, made again each time. Read the report, then look at the result:
+
+   ```sh
+   npm run import:catalog -- --rehearse
+   npm run dev:rehearsal
+   ```
+
+3. **Import**, only on `main`. This applies the migrations to `data/d1/`, then imports the newest snapshot.
+
+   ```sh
+   npm run import:catalog
+   ```
+
+Both take another snapshot folder as an argument. Each one prints a report (merged products, near duplicates, cleaned tags, products with no zone) and saves it with the SQL it ran: `data/catalog-import.report.txt` and `data/catalog-import.sql`, or `data/rehearsal-import.*` for a rehearsal.
+
+- Bad data in the snapshot, such as a product without a name, stops the import before it changes anything. Correct the item in apisserie and take a new snapshot; don't edit the files.
+- The import refuses when the catalog already has a product. `npm run import:catalog -- --replace` deletes every product, variant and list entry first, and saves the earlier rows as SQL in `data/backup/`.
+
+## Pushing the local data to production
+
+For now, the real data is edited locally and production is a copy of it, refreshed about once a day. A push replaces **all** of production's data with the content of `data/d1/`. It never changes the schema: that's `npm run db:migrate:remote`. It has two phases. Stop `npm run dev` before both; `--apply` works only from `main`:
+
+```sh
+npm run db:push -- --check   # only reads: compares the migrations and the data, and shows the row counts
+npm run db:push -- --apply   # pushes what the last check showed
+```
+
+Each push needs a new `--check`, and `--apply` refuses if production has changed since. It also refuses if the migrations aren't the same on both sides, or if `migrations/` has uncommitted changes.
+
+**The guard.** Each push records in production what the data was. If production's data is different at the next push, somebody changed it there, and the push refuses rather than overwrite that. Two flags of `--apply` go past the guard; read the counts of `--check` first:
+
+- `--first`: for the first push, when production has no record yet.
+- `--overwrite-production`: for one push that discards what changed in production.
+
+A migration that changes values in existing rows also sets off the guard. So run `--check` just before `npm run db:migrate:remote`: if the guard passes then and refuses afterwards, compare the tables it names with those of the migration.
+
+**The safety copy.** Before it writes, a push saves production in `data/push/<time>-prod-before.sql`, and its Time Travel bookmark beside it. Afterwards, it reads production again and says whether the push is complete. If it isn't, the script prints the bookmark and never restores anything itself. To bring production back to that point, which undoes every later change there:
+
+```sh
+npx wrangler d1 time-travel restore DB --bookmark=<bookmark>
+```
+
+Cloudflare keeps Time Travel for 7 days on the free plan and 30 on the paid one. The files in `data/push/` stay until you delete them.
+
+**The reminder.** `scripts/push-reminder.mjs`, meant for a Claude Code `SessionStart` hook, says when the last push is more than 24 hours old.
 
 ## Tests
 
