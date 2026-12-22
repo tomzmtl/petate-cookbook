@@ -19,6 +19,7 @@ import { insertRow } from "./sql.mjs";
  *   have, and `now` for one that no longer exists
  * @typedef {{ lastPush: string | null, fingerprint: string }} Production
  *   the text of `last_push`, and the fingerprint of all the data tables
+ * @typedef {Production & { localFingerprint: string }} BothSides
  */
 
 /**
@@ -146,12 +147,13 @@ export async function compareWithLastPush(lastPush, schema, rows) {
 }
 
 /**
- * Whether production is still what the last check read: the owner's go is for
- * the counts of that check. A file that isn't a check counts as missing.
+ * Whether both sides are still what the last check read: the owner's go is
+ * for the counts of that check. A file that isn't a check counts as missing.
+ * "changed" is production, whatever the local data did.
  *
  * @param {string | null} text the content of last-check.json, if it exists
- * @param {Production} now
- * @returns {"same" | "changed" | "missing"}
+ * @param {BothSides} now
+ * @returns {"same" | "changed" | "local changed" | "missing"}
  */
 export function compareWithLastCheck(text, now) {
   let saved;
@@ -162,11 +164,15 @@ export function compareWithLastCheck(text, now) {
   }
   if (
     typeof saved?.fingerprint !== "string" ||
+    typeof saved.localFingerprint !== "string" ||
     (saved.lastPush !== null && typeof saved.lastPush !== "string")
   ) {
     return "missing";
   }
-  return sameProduction(saved, now) ? "same" : "changed";
+  if (!sameProduction(saved, now)) return "changed";
+  return saved.localFingerprint === now.localFingerprint
+    ? "same"
+    : "local changed";
 }
 
 /**

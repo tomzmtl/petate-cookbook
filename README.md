@@ -119,7 +119,7 @@ npm run db:push -- --check   # only reads: compares the migrations and the data,
 npm run db:push -- --apply   # pushes what the last check showed
 ```
 
-Each push needs a new `--check`, and `--apply` refuses if production has changed since. It also refuses if the migrations aren't the same on both sides, or if `migrations/` has uncommitted changes.
+Each push needs a new `--check`, and `--apply` refuses if production or the local data has changed since. It also refuses if the migrations aren't the same on both sides, or if `migrations/` has uncommitted changes.
 
 **The guard.** Each push records in production what the data was. If production's data is different at the next push, somebody changed it there, and the push refuses rather than overwrite that. A table that is newer than the last push counts as changed when it has rows in production. Two flags of `--apply` go past the guard; read the counts of `--check` first:
 

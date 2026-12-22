@@ -52,7 +52,7 @@ import {
   remoteBookmark,
 } from "./lib/wrangler.mjs";
 
-/** What the last check read of production: a push needs the same data. */
+/** What the last check read of both sides: a push needs the same data. */
 const LAST_CHECK = "data/push/last-check.json";
 /** When production last got, or already had, the local data. */
 const LAST_PUSH = "data/last-push.json";
@@ -94,6 +94,7 @@ async function check() {
       checkedAt: new Date().toISOString(),
       lastPush: remote.lastPush,
       ...remote.state,
+      localFingerprint: local.state.fingerprint,
     });
   if (guard.result === "changed") {
     if (server.ok) saveCheck();
@@ -198,11 +199,17 @@ async function preparePush() {
     lastPush: remote.lastPush,
     fingerprint: remote.state.fingerprint,
   };
-  const lastCheck = compareWithLastCheck(readText(LAST_CHECK), before);
+  const lastCheck = compareWithLastCheck(readText(LAST_CHECK), {
+    ...before,
+    localFingerprint: local.state.fingerprint,
+  });
   if (lastCheck !== "same") {
-    refuse(
-      `${lastCheck === "missing" ? "There is no check to go by" : "Production changed since the last check"}. Run it, and show the counts to the owner: ${CHECK}`,
-    );
+    const problem = {
+      missing: "There is no check to go by",
+      changed: "Production changed since the last check",
+      "local changed": "The local data changed since the last check",
+    }[lastCheck];
+    refuse(`${problem}. Run it, and show the counts to the owner: ${CHECK}`);
   }
 
   const pushedAt = new Date().toISOString();

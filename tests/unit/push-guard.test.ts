@@ -252,17 +252,17 @@ describe("compareMigrations", () => {
 });
 
 describe("compareWithLastCheck", () => {
-  const now = { lastPush: "{}", fingerprint: "a" };
+  const now = { lastPush: "{}", fingerprint: "a", localFingerprint: "l" };
 
-  it("says same for the production that the check read", () => {
+  it("says same for the data that the check read", () => {
     const text = JSON.stringify({ ...now, checkedAt: "x", tables: {} });
 
     expect(compareWithLastCheck(text, now)).toBe("same");
     expect(
-      compareWithLastCheck('{"lastPush":null,"fingerprint":"a"}', {
-        ...now,
-        lastPush: null,
-      }),
+      compareWithLastCheck(
+        '{"lastPush":null,"fingerprint":"a","localFingerprint":"l"}',
+        { ...now, lastPush: null },
+      ),
     ).toBe("same");
   });
 
@@ -274,12 +274,28 @@ describe("compareWithLastCheck", () => {
     expect(compareWithLastCheck(JSON.stringify(now), other)).toBe("changed");
   });
 
-  it.each([null, "", "{", "null", "[]", "{}", '{"fingerprint":"a"}'])(
-    "says missing for %j",
-    (text) => {
-      expect(compareWithLastCheck(text, now)).toBe("missing");
-    },
-  );
+  it("says local changed when only the local data is different", () => {
+    expect(
+      compareWithLastCheck(JSON.stringify(now), {
+        ...now,
+        localFingerprint: "m",
+      }),
+    ).toBe("local changed");
+  });
+
+  it.each([
+    null,
+    "",
+    "{",
+    "null",
+    "[]",
+    "{}",
+    '{"fingerprint":"a"}',
+    // From before the check saved the local data.
+    '{"lastPush":"{}","fingerprint":"a"}',
+  ])("says missing for %j", (text) => {
+    expect(compareWithLastCheck(text, now)).toBe("missing");
+  });
 });
 
 describe("pushResult", () => {

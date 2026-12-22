@@ -765,6 +765,45 @@ describe("db-push.mjs --apply", OPTIONS, () => {
       expect(result.output).toContain("npm run db:push -- --check");
     });
 
+    it.each([
+      ["--first", false, "1 product more"],
+      ["--overwrite-production", true, "1 product more"],
+      ["--first", false, "only another name"],
+    ])(
+      "when the local data changed after the check, with %s (%s: %s)",
+      async (flag, pushed, change) => {
+        const { sql, addProducts, recordPush, check, ...rest } = setUp();
+        rest.makeSides();
+        if (pushed) {
+          await recordPush();
+          sql("remote", CHANGE);
+        }
+        await check();
+        expect(rest.has(LAST_CHECK)).toBe(true);
+        if (change === "1 product more") addProducts("local", "p3");
+        else sql("local", CHANGE);
+
+        const result = await rest.apply(flag);
+
+        rest.expectRefused(result);
+        expect(result.output).toContain("The local data changed");
+        expect(result.output).toContain("npm run db:push -- --check");
+      },
+    );
+
+    it("with a last check that didn't save the local data", async () => {
+      const { repo, json, apply, makeChecked, expectRefused } = setUp();
+      await makeChecked();
+      const { localFingerprint, ...older } = json(LAST_CHECK);
+      expect(localFingerprint).toMatch(/^[0-9a-f]{64}$/);
+      writeFileSync(join(repo.dir, LAST_CHECK), JSON.stringify(older));
+
+      const result = await apply("--first");
+
+      expectRefused(result);
+      expect(result.output).toContain("There is no check to go by");
+    });
+
     it("when only last_push changed after the check", async () => {
       const { sql, apply, makeChecked, expectRefused } = setUp();
       await makeChecked({ pushed: true });
@@ -854,11 +893,15 @@ describe("db-push.mjs --apply", OPTIONS, () => {
     });
 
     it("for a text that a SQL file can't hold", async () => {
-      const { sql, apply, makeChecked, expectRefused } = setUp();
-      await makeChecked();
+      const { sql, check, makeSides, apply, expectRefused } = setUp();
+      makeSides();
       sql("local", "UPDATE products SET name = 'BEGIN TRANSACTION'");
+      expect((await check()).status).toBe(0);
 
-      expectRefused(await apply("--first"));
+      const result = await apply("--first");
+
+      expectRefused(result);
+      expect(result.output).toContain("BEGIN TRANSACTION");
     });
   });
 
