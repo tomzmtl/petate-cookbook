@@ -107,7 +107,7 @@ Stop `npm run dev` before an import, and `npm run dev:rehearsal` before a rehear
 
 Both take another snapshot folder as an argument. Each one prints a report (merged products, near duplicates, cleaned tags, products with no zone) and saves it with the SQL it ran: `data/catalog-import.report.txt` and `data/catalog-import.sql`, or `data/rehearsal-import.*` for a rehearsal.
 
-- Bad data in the snapshot, such as a product without a name, stops the import before it changes anything. Correct the item in apisserie and take a new snapshot; don't edit the files.
+- Bad data in the snapshot, such as a product without a name or an empty product list, stops the import before it changes anything. Correct the item in apisserie and take a new snapshot; don't edit the files.
 - The import refuses when the catalog already has a product. `npm run import:catalog -- --replace` deletes every product, variant and list entry first, and saves the earlier rows as SQL in `data/backup/`.
 
 ## Pushing the local data to production

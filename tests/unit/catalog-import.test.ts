@@ -130,12 +130,8 @@ describe("planImport: rows", () => {
     expect(ids[0]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it("takes an empty snapshot", () => {
-    expect(planned([]).rows).toEqual({
-      products: [],
-      variants: [],
-      entries: [],
-    });
+  it("takes a snapshot with no zone", () => {
+    expect(planned([product("p1", "A")], []).rows.products).toHaveLength(1);
   });
 });
 
@@ -252,7 +248,10 @@ describe("planImport: bad data stops it", () => {
     ["an order of another type", { ...zone("z1", "R", 1), order: BOOL(true) }],
     ["a name of another type", { ...zone("z1", "Rayon", 1), name: N("1") }],
   ])("a zone with %s", (_, item) => {
-    const lines = problems([], [item, zone("z2", "Bon", 2)]);
+    const lines = problems(
+      [product("p1", "Bon")],
+      [item, zone("z2", "Bon", 2)],
+    );
 
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^zones z1: /);
@@ -279,6 +278,16 @@ describe("planImport: bad data stops it", () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^products x: /);
     expect(lines[1]).toMatch(/^zones z: /);
+  });
+
+  it("a snapshot with no product, beside the other problems", () => {
+    expect(problems([], [zone("z1", "Rayon", 1)])).toEqual([
+      expect.stringMatching(/^products file: .*no product/),
+    ]);
+    expect(problems([], [without(zone("z1", "Rayon", 1), "order")])).toEqual([
+      expect.stringMatching(/^products file: /),
+      expect.stringMatching(/^zones z1: /),
+    ]);
   });
 
   it("a file that isn't a scan", () => {

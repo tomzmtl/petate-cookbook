@@ -18,7 +18,8 @@ import { insertRow } from "./sql.mjs";
  * @typedef {{ Items: Record<string, Record<string, unknown>>[] }} Scan
  *   the output of `aws dynamodb scan`
  * @typedef {{ table: "products" | "zones", item: string, message: string }} Problem
- *   `item` is the id, or the place in the file when there's no usable id
+ *   `item` is the id, or the place in the file when there's no usable id, or
+ *   "file" for the whole file
  * @typedef {{ id: string, name: string }} Named
  *
  * @typedef {{
@@ -70,6 +71,14 @@ export function planImport(
   /** @type {Problem[]} */
   const problems = [];
   const sourceProducts = readItems("products", products, readProduct, problems);
+  // Never a real catalog, and with `replace` it would delete the present one.
+  if (products?.Items?.length === 0) {
+    problems.push({
+      table: "products",
+      item: "file",
+      message: "it has no product",
+    });
+  }
   const sourceZones = readItems("zones", zones, readZone, problems);
   if (problems.length > 0) return { ok: false, problems };
 

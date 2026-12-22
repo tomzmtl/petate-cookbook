@@ -220,6 +220,26 @@ describe("import-catalog.mjs, before it changes anything", () => {
     },
   );
 
+  it.each([[[]], [["--replace"]], [["--rehearse"]]])(
+    "stops on a snapshot with no product, with %j",
+    async (args) => {
+      for (const dir of ["d1", "rehearsal-d1"]) {
+        mkdirSync(join(repo.dir, "data", dir));
+        writeFileSync(join(repo.dir, "data", dir, "avant"), "");
+      }
+      saveSnapshot(repo, NEWEST, scan([]));
+
+      const result = await importCatalog(repo, args);
+
+      expect(result.status).toBe(1);
+      expect(result.output).toContain("no product");
+      expectNothingDone(["d1", "rehearsal-d1"]);
+      for (const dir of ["d1", "rehearsal-d1"]) {
+        expect(existsSync(join(repo.dir, "data", dir, "avant"))).toBe(true);
+      }
+    },
+  );
+
   it.each([
     ["a NUL character", "Produit\0"],
     ["text that Wrangler changes", "BEGIN TRANSACTION"],
