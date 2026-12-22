@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { localDate } from "./lib/time.mjs";
 
 const PRODUCT_TABLE = "productTable-staging";
 const ZONE_TABLE = "zoneTable-staging";
@@ -64,12 +65,6 @@ function itemCount(bytes) {
   } catch {
     return null;
   }
-}
-
-/** YYYY-MM-DD on this machine's clock, not in UTC. */
-function localDate(date) {
-  const two = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
 function fail(message) {

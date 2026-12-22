@@ -44,6 +44,7 @@ import {
   sameProduction,
 } from "./lib/push-guard.mjs";
 import { sqlFile } from "./lib/sql.mjs";
+import { localTime } from "./lib/time.mjs";
 import {
   executeFile,
   exportRemote,
@@ -393,14 +394,6 @@ function readText(file) {
     if (error.code === "ENOENT") return null;
     throw error;
   }
-}
-
-/** YYYY-MM-DD-HHmmss on this machine's clock, not in UTC. */
-function localTime(date) {
-  const two = (n) => String(n).padStart(2, "0");
-  const day = [date.getMonth() + 1, date.getDate()].map(two).join("-");
-  const time = [date.getHours(), date.getMinutes(), date.getSeconds()];
-  return `${date.getFullYear()}-${day}-${time.map(two).join("")}`;
 }
 
 function refuse(reason) {

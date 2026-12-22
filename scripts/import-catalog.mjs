@@ -33,6 +33,7 @@ import {
   runningDevServer,
 } from "./lib/local-db.mjs";
 import { sqlFile } from "./lib/sql.mjs";
+import { localTime } from "./lib/time.mjs";
 import { executeFile, migrateLocal, query } from "./lib/wrangler.mjs";
 
 const SNAPSHOTS = "data/apisserie";
@@ -209,14 +210,6 @@ function saveBackup(sql) {
     );
   }
   console.log(`The present rows are saved in ${file}`);
-}
-
-/** YYYY-MM-DD-HHmmss on this machine's clock, not in UTC. */
-function localTime(date) {
-  const two = (n) => String(n).padStart(2, "0");
-  const day = [date.getMonth() + 1, date.getDate()].map(two).join("-");
-  const time = [date.getHours(), date.getMinutes(), date.getSeconds()];
-  return `${date.getFullYear()}-${day}-${time.map(two).join("")}`;
 }
 
 function fail(message) {
