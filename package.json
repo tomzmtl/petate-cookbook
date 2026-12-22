@@ -20,6 +20,7 @@
     "db:migrate:local": "node scripts/db-migrate.mjs local",
     "db:migrate:sandbox": "node scripts/db-migrate.mjs sandbox",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "import:snapshot": "node scripts/import-snapshot.mjs",
     "deploy": "npm run check && npm test && npm run test:e2e && astro build && node scripts/check-public-assets.mjs && wrangler deploy",
     "auth:set-password": "node scripts/set-password.mjs"
   },
