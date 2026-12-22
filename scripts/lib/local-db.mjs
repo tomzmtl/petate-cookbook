@@ -4,6 +4,7 @@
 
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
+import { connect } from "node:net";
 import { join } from "node:path";
 
 /** The owner's real data. Not in .wrangler/, which clean-ups delete. */
@@ -12,6 +13,8 @@ export const REAL = "data/d1";
 export const SANDBOX = ".wrangler/state";
 /** The result of `import:catalog -- --rehearse`, made again each time. */
 export const REHEARSAL = "data/rehearsal-d1";
+/** The port of `npm run dev:rehearsal`, unless it gets another `--port`. */
+export const REHEARSAL_PORT = 4332;
 
 /**
  * Whether a D1 database file exists below `dir`. Creates nothing, unlike
@@ -43,4 +46,60 @@ export function currentBranch() {
     { encoding: "utf8" },
   );
   return status === 0 ? stdout.trim() : null;
+}
+
+/**
+ * The address of the dev server that runs in this folder, or null. Throws
+ * when it can't tell. It doesn't see a server started with `--ignore-lock`,
+ * as `dev:sandbox` and `dev:rehearsal` are. Also clears a lock file whose
+ * process is gone: `astro dev status` does.
+ *
+ * @returns {string | null}
+ */
+export function runningDevServer() {
+  const { status, stdout, stderr, error } = spawnSync(
+    "node_modules/.bin/astro",
+    ["dev", "status"],
+    { encoding: "utf8" },
+  );
+  if (error) throw new Error(`Astro didn't start: ${error.message}`);
+  // Either text can be inside a line of JSON, when an agent runs this.
+  const output = stdout + stderr;
+  const running = output.match(/running at (https?:\/\/[^\s"\\]+)/);
+  if (running) return running[1];
+  if (status !== 0 || !output.includes("No dev server is running")) {
+    throw new Error(
+      `Can't tell if a dev server already runs. Astro said:\n${output}`,
+    );
+  }
+  return null;
+}
+
+/**
+ * Whether something on this machine accepts connections on that port.
+ *
+ * @param {number} port
+ * @returns {Promise<boolean>}
+ */
+export async function portInUse(port) {
+  for (const host of ["127.0.0.1", "::1"]) {
+    if (await accepts(host, port)) return true;
+  }
+  return false;
+}
+
+/**
+ * @param {string} host
+ * @param {number} port
+ * @returns {Promise<boolean>}
+ */
+function accepts(host, port) {
+  return new Promise((done) => {
+    const socket = connect({ host, port });
+    socket.on("connect", () => {
+      socket.destroy();
+      done(true);
+    });
+    socket.on("error", () => done(false));
+  });
 }

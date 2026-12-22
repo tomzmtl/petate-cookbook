@@ -10,9 +10,16 @@
 // real mode keeps the lock but refuses when a server runs, and the two others
 // ignore the lock and have a port of their own.
 
-import { spawn, spawnSync } from "node:child_process";
-import { connect } from "node:net";
-import { hasDatabase, REAL, REHEARSAL, SANDBOX } from "./lib/local-db.mjs";
+import { spawn } from "node:child_process";
+import {
+  hasDatabase,
+  portInUse,
+  REAL,
+  REHEARSAL,
+  REHEARSAL_PORT,
+  runningDevServer,
+  SANDBOX,
+} from "./lib/local-db.mjs";
 
 const ASTRO = "node_modules/.bin/astro";
 const MODES = {
@@ -20,7 +27,7 @@ const MODES = {
   sandbox: { dir: SANDBOX, port: 4331, make: "npm run db:migrate:sandbox" },
   rehearsal: {
     dir: REHEARSAL,
-    port: 4332,
+    port: REHEARSAL_PORT,
     make: "npm run import:catalog -- --rehearse",
   },
 };
@@ -37,12 +44,10 @@ if (command) fail(`Use: npx astro dev ${command}`);
 if (name === "real") refuseSecondServer();
 // When its port is taken, Astro silently takes the next one, and whoever
 // opens the usual address then reads another server.
-for (const host of ["127.0.0.1", "::1"]) {
-  if (await accepts(host, port)) {
-    fail(
-      `Port ${port} is already in use. Stop what uses it, or add: -- --port <another>`,
-    );
-  }
+if (await portInUse(port)) {
+  fail(
+    `Port ${port} is already in use. Stop what uses it, or add: -- --port <another>`,
+  );
 }
 
 console.log(`Local database: ${mode.dir}`);
@@ -78,40 +83,19 @@ function readPort(args, fallback) {
   return { port: Number(port), flags };
 }
 
-/** Also clears a lock file whose process is gone: `astro dev status` does. */
 function refuseSecondServer() {
-  const { status, stdout, stderr, error } = spawnSync(
-    ASTRO,
-    ["dev", "status"],
-    {
-      encoding: "utf8",
-    },
-  );
-  if (error) fail(`Astro didn't start: ${error.message}`);
-  // Either text can be inside a line of JSON, when an agent runs this.
-  const output = stdout + stderr;
-  const running = output.match(/running at (https?:\/\/[^\s"\\]+)/);
-  if (running) {
+  let address;
+  try {
+    address = runningDevServer();
+  } catch (error) {
+    fail(error.message);
+  }
+  if (address) {
     fail(
-      `A dev server already runs at ${running[1]}, maybe on another database.\n` +
+      `A dev server already runs at ${address}, maybe on another database.\n` +
         "To stop it: npx astro dev stop",
     );
   }
-  if (status !== 0 || !output.includes("No dev server is running")) {
-    fail(`Can't tell if a dev server already runs. Astro said:\n${output}`);
-  }
-}
-
-/** Whether something accepts connections there. */
-function accepts(host, port) {
-  return new Promise((done) => {
-    const socket = connect({ host, port });
-    socket.on("connect", () => {
-      socket.destroy();
-      done(true);
-    });
-    socket.on("error", () => done(false));
-  });
 }
 
 function usage() {
