@@ -1,0 +1,16 @@
+---
+// The CSS of `.mouse-only`: a link to the recipe editor, which is made for a
+// PC, shows only on a device with a mouse or a trackpad. Render this only for
+// the signed-in owner. It is inline because the style sheets of the public
+// pages are public, and must have no trace of the editor
+// (spec/SPEC-recipe-editor.md, "Entry points"). This comment stays on the
+// server; an HTML comment would not.
+---
+
+<style is:inline>
+  @media not all and (hover: hover) and (pointer: fine) {
+    .mouse-only {
+      display: none !important;
+    }
+  }
+</style>

@@ -4,6 +4,7 @@
 // the links to the private pages; the public response has no trace of either,
 // not even in a class name or a comment. Zero JS.
 import { env } from "cloudflare:workers";
+import MouseOnly from "../components/MouseOnly.astro";
 import Base from "../layouts/Base.astro";
 import { listRecipes } from "../lib/server/recipes/recipes";
 
@@ -17,6 +18,10 @@ const recipes = await listRecipes(env.DB, { drafts: signedIn });
       <nav>
         <a href="/liste">Liste</a>
         <a href="/inventaire">Inventaire</a>
+        <MouseOnly />
+        <a class="mouse-only" href="/editeur">
+          Nouvelle recette
+        </a>
       </nav>
     )}
     <h1>Les recettes de Petate</h1>

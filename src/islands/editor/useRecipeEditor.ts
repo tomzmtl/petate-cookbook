@@ -22,10 +22,12 @@ import {
 import {
   type Action,
   applyAnswer,
+  applyDeleteAnswer,
   editForm,
   initialSession,
   isDirty,
   type Mode,
+  prepareDelete,
   prepareSave,
   type Session,
 } from "../../lib/recipes/editor-session";
@@ -221,6 +223,22 @@ export function useRecipeEditor(props: EditorProps) {
     }
   }
 
+  /** Deletes the recipe, then leaves the page. The question comes before. */
+  async function remove(): Promise<void> {
+    if (state.current!.busy) return;
+    show(prepareDelete(state.current!));
+    const result = await postJson<unknown>(
+      `/api/recettes/${state.current!.id}/supprimer`,
+      undefined,
+    );
+    const { session, deleted } = applyDeleteAnswer(state.current!, result);
+    show(session);
+    if (!deleted) return;
+    // Now: React removes it only after its next render.
+    window.removeEventListener("beforeunload", warnBeforeLeaving);
+    location.assign("/");
+  }
+
   // Cmd+S and Ctrl+S, which never open the browser's own window.
   const save = useRef(run);
   save.current = run;
@@ -255,7 +273,16 @@ export function useRecipeEditor(props: EditorProps) {
     location.replace(`/editeur/${session.id}`);
   }
 
-  return { session, dirty, edit, createProduct, createVariant, run, reload };
+  return {
+    session,
+    dirty,
+    edit,
+    createProduct,
+    createVariant,
+    run,
+    remove,
+    reload,
+  };
 }
 
 /**

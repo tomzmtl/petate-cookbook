@@ -78,7 +78,8 @@ html {
   color: var(--color-text);
 }
 
-.recipe-editor button {
+/* global.css has the colours of button.danger: they must win here. */
+.recipe-editor button:where(:not(.danger)) {
   justify-self: start;
   border: 1px solid var(--muted);
   border-radius: 0.3rem;
@@ -400,13 +401,23 @@ html {
   gap: calc(var(--space) / 2) var(--space);
 }
 
+/* The question before a deletion: each sentence on its own line. */
+.recipe-editor .actions [role="group"] p {
+  flex-basis: 100%;
+}
+
+.recipe-editor .actions #delete-question {
+  font-weight: 600;
+}
+
 .recipe-editor .actions .save {
   border-color: var(--color-text);
   background: var(--color-text);
   color: var(--color-bg);
 }
 
-.recipe-editor .actions .save:disabled {
+.recipe-editor .actions .save:disabled,
+.recipe-editor .actions .danger:disabled {
   border-color: var(--line);
   background: #fff;
   color: var(--muted);

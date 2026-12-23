@@ -5,6 +5,7 @@
 // has no trace of these: an address that the public may not open answers exactly
 // as one that doesn't exist. This page writes only what is in the view.
 import { env } from "cloudflare:workers";
+import MouseOnly from "../../components/MouseOnly.astro";
 import Base from "../../layouts/Base.astro";
 import { listEntries } from "../../lib/server/list/entries";
 import { controlName, controlText } from "../../lib/recipes/control";
@@ -35,6 +36,10 @@ const hasSteps = view !== null && view.steps.length > 0;
           <>
             <a href="/liste">Liste</a>
             <a href="/inventaire">Inventaire</a>
+            <MouseOnly />
+            <a class="mouse-only" href={`/editeur/${view.recipeId}`}>
+              Modifier
+            </a>
           </>
         )}
       </nav>

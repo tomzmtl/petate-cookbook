@@ -1,7 +1,7 @@
 // What the owner can do with the recipe, and what came of it
 // (spec/SPEC-recipe-editor.md, "Save, publish, delete"). It stays in view at
 // the bottom of the window.
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   type Action,
   isDraft,
@@ -21,25 +21,30 @@ interface Props {
   /** Something is not saved. */
   dirty: boolean;
   onRun: (action: Action, mode: Mode) => void;
+  onDelete: () => void;
   onReload: () => void;
 }
 
 export default function EditorActions(props: Props) {
-  const { session, dirty, onRun, onReload } = props;
+  const { session, dirty, onRun, onDelete, onReload } = props;
   const { saved, notice, refusals } = session;
   const busy = session.busy !== null;
   const save = useRef<HTMLButtonElement>(null);
-  const pressed = useRef<HTMLButtonElement | null>(null);
+  // "Supprimer" asks first, in the page (no window.confirm).
+  const [asking, setAsking] = useState(false);
+  const remove = useRef<HTMLButtonElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  // Gives the button that gets the focus after the button that was pressed.
+  const next = useRef<(() => HTMLButtonElement | null) | null>(null);
 
-  // The browser takes the focus away from a disabled button, so the one that
-  // was pressed gets it back. "Publier" is gone after it published.
+  // The browser takes the focus away from a button that is disabled or gone.
   useLayoutEffect(() => {
-    if (busy || !pressed.current) return;
-    const button = pressed.current.isConnected ? pressed.current : save.current;
+    if (busy || !next.current) return;
+    const button = next.current();
     const active = document.activeElement;
     if (!active || active === document.body) button?.focus();
-    pressed.current = null;
-  }, [busy]);
+    next.current = null;
+  }, [busy, asking]);
 
   const button = (text: string, action: Action, mode: Mode = "normal") => (
     <button
@@ -49,7 +54,9 @@ export default function EditorActions(props: Props) {
       className={text === "Enregistrer" ? "save" : undefined}
       disabled={busy}
       onClick={(event) => {
-        pressed.current = event.currentTarget;
+        const pressed = event.currentTarget;
+        // "Publier" is gone after it published.
+        next.current = () => (pressed.isConnected ? pressed : save.current);
         onRun(action, mode);
       }}
     >
@@ -89,12 +96,63 @@ export default function EditorActions(props: Props) {
           </div>
         );
       })}
+      {saved && asking && (
+        <div
+          role="group"
+          aria-labelledby="delete-question"
+          aria-describedby="delete-effects"
+        >
+          <p id="delete-question">Supprimer « {saved.name} » ?</p>
+          <p id="delete-effects">
+            {!isDraft(session) && "Son lien public ne fonctionnera plus. "}
+            Son nom disparaîtra aussi de la liste de courses. Les articles y
+            resteront.
+          </p>
+          <button
+            type="button"
+            ref={cancel}
+            disabled={busy}
+            onClick={() => {
+              next.current = () => remove.current;
+              setAsking(false);
+            }}
+          >
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="danger"
+            disabled={busy}
+            onClick={() => {
+              // If the deletion fails: the page stays.
+              next.current = () => remove.current;
+              setAsking(false);
+              onDelete();
+            }}
+          >
+            Supprimer
+          </button>
+        </div>
+      )}
       <div>
         {button("Enregistrer", "save")}
         {isDraft(session)
           ? button("Publier", "publish")
           : button("Remettre en brouillon", "unpublish")}
         {saved && <a href={`/recettes/${saved.slug}`}>Voir la recette</a>}
+        {saved && !asking && (
+          <button
+            type="button"
+            ref={remove}
+            disabled={busy}
+            onClick={() => {
+              next.current = () => cancel.current;
+              setAsking(true);
+            }}
+          >
+            Supprimer
+          </button>
+        )}
         {/* Always there, so a screen reader hears each new text. */}
         <span role="status">{notice && !dirty ? DONE[notice] : ""}</span>
         {dirty && (

@@ -208,6 +208,7 @@ export default function RecipeEditor(props: EditorProps) {
           session={session}
           dirty={editor.dirty}
           onRun={(action, mode) => void editor.run(action, mode)}
+          onDelete={() => void editor.remove()}
           onReload={editor.reload}
         />
       </fieldset>
