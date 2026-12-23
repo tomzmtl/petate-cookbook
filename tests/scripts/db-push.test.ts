@@ -263,8 +263,11 @@ describe("db-push.mjs --check", OPTIONS, () => {
     expect(saved.tables.products.count).toBe(1);
     expect(Object.keys(saved.tables)).toEqual([
       "list_entries",
+      "list_entry_sources",
       "product_variants",
       "products",
+      "recipe_ingredients",
+      "recipes",
     ]);
     expect(readdirSync(join(repo.dir, "data/push"))).toEqual([
       "last-check.json",
@@ -1028,8 +1031,8 @@ describe("db-push.mjs --apply", OPTIONS, () => {
     it("says partial when some of it arrived", async () => {
       const { plan, has, apply, makeChecked, expectRestoreOffered } = setUp();
       await makeChecked();
-      // Only the three DELETEs.
-      plan({ fail: { [FILE]: 3 } });
+      // Only the DELETEs, one for each of the six tables.
+      plan({ fail: { [FILE]: 6 } });
 
       const result = await apply("--first");
 

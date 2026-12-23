@@ -65,6 +65,19 @@ function entry(id: string, productId: string, variantId: string | null) {
   });
 }
 
+function ingredient(
+  id: string,
+  position: number,
+  values: Record<string, string | number | null>,
+) {
+  return insertRow("recipe_ingredients", {
+    id,
+    recipe_id: "r1",
+    position,
+    ...values,
+  });
+}
+
 const HARD_TEXT = "l'un \"deux\"; '); -- x\r\nligne\n👩‍🍳 🫒 cre\u0300me";
 
 const EXTRA_TABLES = ["essai_recipes", "essai_photos", "essai_new"];
@@ -88,6 +101,7 @@ describe("a database with the migrations", () => {
   beforeEach(async () => {
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
     await run([
+      "DELETE FROM recipes",
       "DELETE FROM products",
       "DELETE FROM meta WHERE key = 'last_push'",
       product("p1", "Produit un", HARD_TEXT),
@@ -106,8 +120,11 @@ describe("a database with the migrations", () => {
 
     expect(Object.keys(schema.tables).sort()).toEqual([
       "list_entries",
+      "list_entry_sources",
       "product_variants",
       "products",
+      "recipe_ingredients",
+      "recipes",
     ]);
     expect(schema.tables.products.primaryKey).toEqual(["id"]);
     expect(schema.tables.products.columns).toContain("legacy_tags");
@@ -149,6 +166,52 @@ describe("a database with the migrations", () => {
     expect(copy.state).toEqual(source.state);
     expect(copy.lastPush).toBe("{}");
     expect(copy.rows.products.find((p) => p.id === "p2")?.name).toBe(HARD_TEXT);
+  });
+
+  it("copies a recipe with its lines and its source", async () => {
+    await run([
+      insertRow("recipes", {
+        id: "r1",
+        slug: "recette-un",
+        name: HARD_TEXT,
+        name_key: "recette un",
+        draft: 0,
+        steps: JSON.stringify([HARD_TEXT, "Servir"]),
+        created_at: 1,
+        updated_at: 2,
+      }),
+      ingredient("i1", 0, { product_id: "p1", variant_id: "v1", quantity: 2 }),
+      ingredient("i2", 1, { product_id: "p3", quantity: 1 / 3, unit: "cup" }),
+      ingredient("i3", 2, { label: HARD_TEXT, note: "au goût" }),
+      insertRow("list_entry_sources", {
+        list_entry_id: "e1",
+        recipe_id: "r1",
+        created_at: 4,
+      }),
+    ]);
+    const source = await readState();
+    expect(source.rows.recipe_ingredients.map((row) => row.quantity)).toEqual([
+      2,
+      1 / 3,
+      null,
+    ]);
+    expect(source.rows.list_entry_sources).toHaveLength(1);
+    const statements = copyStatements(source.schema, source.rows);
+
+    await run([
+      "UPDATE recipes SET name = 'Autre', draft = 1",
+      "UPDATE recipe_ingredients SET quantity = 0.33 WHERE id = 'i2'",
+      "DELETE FROM recipe_ingredients WHERE id = 'i3'",
+      "DELETE FROM list_entry_sources",
+    ]);
+    expect((await readState()).state.fingerprint).not.toBe(
+      source.state.fingerprint,
+    );
+    await run(statements);
+
+    const copy = await readState();
+    expect(copy.rows).toEqual(source.rows);
+    expect(copy.state).toEqual(source.state);
   });
 
   it("copies a table that keeps its products from being deleted", async () => {

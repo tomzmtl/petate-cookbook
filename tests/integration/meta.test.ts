@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { getSchemaVersion } from "../../src/lib/server/db/meta";
 
 describe("getSchemaVersion", () => {
-  it("returns 4 once the migrations are applied to an empty D1", async () => {
+  it("returns 5 once the migrations are applied to an empty D1", async () => {
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
 
-    expect(await getSchemaVersion(env.DB)).toBe(4);
+    expect(await getSchemaVersion(env.DB)).toBe(5);
   });
 });
