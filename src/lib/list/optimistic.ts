@@ -82,7 +82,8 @@ export function moveProduct(entries: ListEntry[], move: Move): ListEntry[] {
   const rest = list.filter((e) => e.productId !== move.productId);
   let at = -1;
   if (move.after !== null) {
-    const last = rest.findLastIndex((e) => e.productId === move.after);
+    // Not findLastIndex: Safari has it only from version 15.4.
+    const last = rest.map((e) => e.productId).lastIndexOf(move.after);
     at = last === -1 ? -1 : last + 1;
   } else if (move.before !== null) {
     at = rest.findIndex((e) => e.productId === move.before);

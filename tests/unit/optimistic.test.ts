@@ -218,6 +218,34 @@ describe("moveProduct", () => {
       moveProduct(list, { productId: "lait", after: "inconnu", before: null }),
     ).toEqual(list);
   });
+
+  // Safari has it only from version 15.4; the kitchen iPad can have an older 15.
+  it("works without Array.prototype.findLastIndex", () => {
+    const original = Object.getOwnPropertyDescriptor(
+      Array.prototype,
+      "findLastIndex",
+    )!;
+    Object.defineProperty(Array.prototype, "findLastIndex", {
+      value: undefined,
+      configurable: true,
+    });
+    try {
+      const next = moveProduct(list, {
+        productId: "lait",
+        after: "olives",
+        before: null,
+      });
+
+      expect(shown(next)).toEqual([
+        "Olives",
+        "Olives · vertes",
+        "Lait",
+        "Pain",
+      ]);
+    } finally {
+      Object.defineProperty(Array.prototype, "findLastIndex", original);
+    }
+  });
 });
 
 describe("withPositions", () => {
