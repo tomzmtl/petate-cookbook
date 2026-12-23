@@ -1,0 +1,22 @@
+---
+// An icon of src/lib/icons.ts, as an SVG element in the page:
+// <Icon shape={plus} />. The same element as src/islands/Icon.tsx. It is a
+// picture only: the control around it has the name.
+interface Props {
+  shape: string;
+}
+
+const { shape } = Astro.props;
+---
+
+<svg
+  class="icon"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+  set:html={shape}
+/>

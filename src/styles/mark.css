@@ -1,0 +1,15 @@
+/* The component "Mark" of docs/design-system.md: the state of a recipe, next
+   to its name. Only the owner sees it, so no public style sheet has it. */
+.mark {
+  flex: none;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-muted);
+  border-radius: var(--radius-round);
+  background: var(--color-card);
+  font-family: var(--font-text);
+  font-size: var(--size-small);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--color-muted);
+  white-space: nowrap;
+}

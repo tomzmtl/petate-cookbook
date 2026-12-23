@@ -9,6 +9,7 @@ import Base from "../layouts/Base.astro";
 import ShoppingList, { type ShoppingListProps } from "../islands/ShoppingList";
 import { writeDataBlock } from "../lib/list/data-block";
 import { listState } from "../lib/server/list/api";
+import "../styles/owner.css";
 import "../styles/liste.css";
 
 const props: ShoppingListProps = await listState(env.DB);

@@ -33,8 +33,15 @@ test.describe("page d'accueil", () => {
     expect(headers["x-frame-options"]).toBe("DENY");
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["referrer-policy"]).toBe("same-origin");
-    // The inlined stylesheet must survive the policy: body padding is 1rem.
-    await expect(page.locator("body")).toHaveCSS("padding-top", "16px");
+    // The style sheet must survive the policy: the font, and the tablecloth.
+    await expect(page.locator("body")).toHaveCSS(
+      "font-family",
+      /Atkinson Hyperlegible/,
+    );
+    await expect(page.locator("html")).toHaveCSS(
+      "background-color",
+      "rgb(253, 243, 242)",
+    );
     expect(cspErrors).toEqual([]);
   });
 

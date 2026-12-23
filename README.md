@@ -19,13 +19,15 @@ The specs (`spec/`), the agent instructions (`CLAUDE.md`) and the project's agen
 ```
 src/pages/         Routes: the public recipe pages (/ and /recettes/<slug>), /connexion, /inventaire (catalog), /liste (shopping list), /editeur (recipe editor), and the JSON APIs: api/liste/, api/recettes/ (save and delete a recipe), api/produits/ (create a product or a variant)
 src/layouts/       Base.astro: the HTML shell, with a "head" slot for page-specific links. Editor.astro: the recipe editor's page, for a new recipe and for a saved one
-src/components/    MouseOnly.astro: the CSS that shows the links to the editor only with a mouse or a trackpad, and only in the owner's pages
+src/components/    MouseOnly.astro: the CSS that shows the links to the editor only with a mouse or a trackpad, and only in the owner's pages. Icon.astro: an icon of src/lib/icons.ts (Icon.tsx in src/islands/ is the same one for React)
 src/islands/       The React UIs, never Astro islands: the shopping list, hydrated by src/scripts/shopping-list.tsx, and the recipe editor (editor/), hydrated by src/scripts/recipe-editor.tsx
 src/scripts/       Browser scripts, served as files from /_astro/ (the CSP forbids inline script)
 src/lib/           Shared by server and browser, no server imports: name normalisation, search, list logic (list/), and recipes (recipes/): addresses, "add to list", the rules for a valid recipe (rules.ts), how a quantity is read and shown, the editor's state
 src/lib/server/    Server only: auth (access rules in guard.ts and routes.ts), db, catalog, list (D1 access and API handlers), recipes (D1 access and API handlers)
 src/middleware.ts  Applies guard.ts's access rules and security headers to every request
-src/styles/        Plain CSS
+src/styles/        Plain CSS: the design system (tokens.css, the only file with raw colours and sizes; fonts.css; global.css, on every page; owner.css and mark.css, only for the owner), and one file per large page
+src/fonts/         The font files, which the site serves itself, and their licences
+docs/              design-system.md: the source for the look, with each token and each component
 migrations/        D1 migrations, applied in order: the only source of the schema, locally and in production
 public/            Static files, served before the Worker; each must be listed in scripts/lib/public-assets.mjs
 scripts/           The owner's command-line scripts (dev servers, local migrations, sandbox data, import, push, set-password) and the deploy's checks

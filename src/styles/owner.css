@@ -1,0 +1,147 @@
+/* The components of docs/design-system.md that only the owner sees. Only the
+   private pages import this file: a public page must have no trace of it. */
+@import "./mark.css";
+
+/* ---- Danger button ---- */
+
+/* Filled: the answer to a question. */
+.danger {
+  border-color: var(--color-danger);
+  background: var(--color-danger);
+  font-weight: 700;
+  color: var(--color-on-pen);
+}
+
+/* With a border: each other button that deletes, or starts a deletion. */
+.danger.outline {
+  background: var(--color-card);
+  font-weight: 400;
+  color: var(--color-danger);
+}
+
+@media (hover: hover) {
+  .danger:hover {
+    border-color: var(--color-danger-strong);
+    background-color: var(--color-danger-strong);
+  }
+
+  .danger.outline:hover {
+    border-color: var(--color-danger);
+    background-color: var(--color-hover);
+  }
+}
+
+.danger:active {
+  border-color: var(--color-danger-strong);
+  background-color: var(--color-danger-strong);
+}
+
+.danger.outline:active {
+  border-color: var(--color-danger);
+  background-color: var(--color-pressed);
+}
+
+.danger:disabled,
+.danger.outline:disabled {
+  border-color: var(--color-line);
+  background-color: var(--color-card);
+  color: var(--color-muted);
+}
+
+/* ---- Quiet button ---- */
+
+.quiet {
+  border-color: transparent;
+  color: var(--color-muted);
+}
+
+/* ---- Search field ---- */
+
+/* The icon is over the field, so the field has its own border and its own
+   focus ring. */
+.search-field {
+  position: relative;
+}
+
+.search-field > .icon {
+  position: absolute;
+  top: calc((var(--target) - 1.5rem) / 2);
+  left: var(--space-3);
+  color: var(--color-muted);
+  pointer-events: none;
+}
+
+.search-field > input {
+  padding-inline-start: var(--target);
+}
+
+/* Our own "×". The field keeps its place free, or the text would move. */
+.search-field.clearable > input {
+  padding-inline-end: var(--target);
+}
+
+.search-field.clearable > input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-field > .icon-button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background-color: transparent;
+  color: var(--color-muted);
+}
+
+/* ---- Check circle ---- */
+
+/* A picture in the button of a row, which says the state. */
+.check-circle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.625rem;
+  height: 1.625rem;
+  border: 2px solid var(--color-muted);
+  border-radius: var(--radius-round);
+}
+
+.check-circle > .icon {
+  display: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.check-circle.checked {
+  border-color: var(--color-pen);
+  background: var(--color-pen);
+  color: var(--color-on-pen);
+}
+
+.check-circle.checked > .icon {
+  display: block;
+}
+
+/* ---- Chip ---- */
+
+.chip {
+  border-radius: var(--radius-round);
+}
+
+/* ---- Drag handle ---- */
+
+/* The only place where a drag starts. No touch-action, so the browser leaves
+   the finger to the drag and does not scroll. */
+.handle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--target);
+  padding: 0;
+  border-color: transparent;
+  color: var(--color-muted);
+  cursor: grab;
+  touch-action: none;
+}

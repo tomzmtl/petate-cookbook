@@ -1,14 +1,40 @@
+/* The design system "Fiche" (docs/design-system.md), on each page. This file
+   is public: it has only what a public page uses, and names nothing that only
+   the owner sees. That is in owner.css. */
+@import "./tokens.css";
+@import "./fonts.css";
+
+/* ---- The page ---- */
+
 :root {
-  --color-text: #1f1b16;
-  --color-bg: #fffdf8;
-  --space: 1rem;
-  font-family:
-    system-ui,
-    -apple-system,
-    sans-serif;
+  font-family: var(--font-text);
   line-height: 1.5;
-  color: var(--color-text);
-  background: var(--color-bg);
+  color: var(--color-ink);
+  /* The tablecloth. One tile of four squares, which the browser repeats: the
+     squares then fit at each height of the page. It scrolls with the page,
+     because a fixed background is slow on the iPad. */
+  background-color: var(--color-cloth);
+  background-image:
+    repeating-linear-gradient(
+      180deg,
+      var(--color-check) 0 var(--cloth-square),
+      transparent var(--cloth-square) calc(var(--cloth-square) * 2)
+    ),
+    repeating-linear-gradient(
+      90deg,
+      var(--color-check) 0 var(--cloth-square),
+      transparent var(--cloth-square) calc(var(--cloth-square) * 2)
+    );
+  background-size: calc(var(--cloth-square) * 2) calc(var(--cloth-square) * 2);
+  /* What gets the focus is not behind a bar. */
+  scroll-padding-top: calc(var(--edge-top) + var(--space-3));
+  scroll-padding-bottom: calc(var(--edge-bottom) + var(--space-3));
+}
+
+@media print {
+  :root {
+    background: none;
+  }
 }
 
 /* `hidden` must win over any display rule (the inventaire filter uses it). */
@@ -21,38 +47,33 @@ body {
      than pushing the page sideways on a phone. Only words that can't fit. */
   overflow-wrap: anywhere;
   margin: 0;
-  padding: var(--space);
+  font-size: var(--size-text);
 }
 
-/* Forms: large touch targets for the iPad and phone. */
-.narrow {
-  max-width: 24rem;
+/* The page goes under the safe areas (viewport-fit=cover): its content must
+   not. */
+main {
+  padding-top: max(var(--space-4), var(--safe-top));
+  padding-right: max(var(--space-4), var(--safe-right));
+  padding-bottom: max(var(--space-4), var(--safe-bottom));
+  padding-left: max(var(--space-4), var(--safe-left));
 }
 
-form {
-  display: grid;
-  gap: calc(var(--space) / 2);
+h1,
+h2 {
+  margin: 0 0 var(--space-4);
+  font-family: var(--font-hand);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-pen);
 }
 
-input,
-button {
-  font: inherit;
-  padding: 0.6em 0.8em;
-  min-height: 2.75rem;
+h1 {
+  font-size: var(--size-title);
 }
 
-/* Deletes something. Its own background, or Safari on a phone can draw the
-   button blue, with text that is hard to read. */
-button.danger {
-  border: 1px solid #a4161a;
-  border-radius: 0.3rem; /* as the browser's own buttons next to it */
-  background: #a4161a;
-  color: #fff;
-}
-
-.error {
-  margin: 0;
-  color: #a4161a;
+h2 {
+  font-size: var(--size-section);
 }
 
 /* Read by screen readers, not shown. */
@@ -63,4 +84,213 @@ button.danger {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ---- Card, and stack of cards ---- */
+
+.card {
+  position: relative;
+  padding: var(--space-4) var(--card-side) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* The red line goes from edge to edge. */
+.card > h1 {
+  margin-inline: calc(var(--card-side) * -1);
+  padding: 0 var(--card-side) var(--space-1);
+  border-bottom: 2px solid var(--color-rule);
+}
+
+/* The second card. skewY() and not rotate(): a long card that turns goes out
+   of the window at its side, and the page would scroll sideways. */
+.stack::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 8px 6px -7px -5px;
+  border-radius: var(--radius-card);
+  background: var(--color-card-back);
+  box-shadow: var(--shadow-card);
+  transform: skewY(-0.7deg);
+}
+
+/* ---- Row ---- */
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  border-bottom: 1px solid var(--color-line);
+}
+
+/* ---- Link ---- */
+
+/* The base of links, fields and buttons is in :where(), so that one class wins
+   over it. */
+:where(a) {
+  color: var(--color-pen);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ---- Message ---- */
+
+.error {
+  margin: 0;
+  color: var(--color-danger);
+}
+
+/* ---- Text field ---- */
+
+.narrow {
+  max-width: 24rem;
+}
+
+form {
+  display: grid;
+  gap: var(--space-2);
+}
+
+:where(label) {
+  font-weight: 700;
+}
+
+:where(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--target);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1.5px solid var(--color-muted);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+  font: inherit;
+  color: var(--color-ink);
+}
+
+/* Or Safari draws its own shape. A menu keeps its arrow. */
+:where(input, textarea) {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+:where(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+:where(input, select, textarea):disabled {
+  border-color: var(--color-line);
+  background: var(--color-card);
+  color: var(--color-muted);
+  /* Safari makes this text lighter by itself. */
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+}
+
+/* ---- Buttons ---- */
+
+/* The secondary button. Without `appearance`, the iPhone keeps its own look. */
+:where(button, .button) {
+  -webkit-appearance: none;
+  appearance: none;
+  box-sizing: border-box;
+  min-height: var(--target);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1.5px solid var(--color-muted);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+  font: inherit;
+  color: var(--color-ink);
+  text-decoration: none;
+  /* In a line with others: with an icon, the baseline is not the same. */
+  vertical-align: middle;
+  cursor: pointer;
+  transition:
+    background-color var(--duration),
+    border-color var(--duration),
+    color var(--duration);
+}
+
+/* An icon and a text, or a link with the look of a button. */
+:where(.button, .primary, .icon-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.primary {
+  border-color: var(--color-pen);
+  background: var(--color-pen);
+  font-weight: 700;
+  color: var(--color-on-pen);
+}
+
+.icon-button {
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border-color: transparent;
+  color: var(--color-pen);
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* ---- The states ---- */
+
+/* Only where a pointer can hover, or the look stays after a tap. */
+@media (hover: hover) {
+  :where(a, button, .button):hover {
+    background-color: var(--color-hover);
+  }
+
+  .primary:hover {
+    border-color: var(--color-pen-strong);
+    background-color: var(--color-pen-strong);
+  }
+}
+
+:where(a, button, .button):active {
+  background-color: var(--color-pressed);
+}
+
+.primary:active {
+  border-color: var(--color-pen-strong);
+  background-color: var(--color-pen-strong);
+}
+
+/* After hover and pressed: a disabled button has neither. */
+:where(button):disabled,
+.primary:disabled {
+  border-color: var(--color-line);
+  background-color: var(--color-card);
+  color: var(--color-muted);
+  cursor: default;
+}
+
+/* Nothing removes the ring of the browser: iPadOS before 15.4 does not know
+   :focus-visible. */
+:focus-visible {
+  outline: 3px solid var(--color-pen);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

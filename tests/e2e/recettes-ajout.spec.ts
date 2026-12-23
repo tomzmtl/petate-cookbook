@@ -321,8 +321,8 @@ test.describe("ajouter à la liste", () => {
 
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     // Not the button colours of the browser.
-    await expect(button).toHaveCSS("background-color", "rgb(255, 253, 248)");
-    await expect(button).toHaveCSS("color", "rgb(31, 27, 22)");
+    await expect(button).toHaveCSS("background-color", "rgb(255, 254, 250)");
+    await expect(button).toHaveCSS("color", "rgb(28, 37, 64)");
     await expect(button).toHaveCSS("border-top-style", "solid");
 
     await button.click();

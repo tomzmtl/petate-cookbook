@@ -1,4 +1,6 @@
 ---
+import atkinson from "../fonts/atkinson-hyperlegible-400.woff2?url";
+import kalam from "../fonts/kalam-700.woff2?url";
 import "../styles/global.css";
 
 interface Props {
@@ -12,7 +14,18 @@ const { title } = Astro.props;
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <link rel="preload" href={kalam} as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href={atkinson}
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" />
     <title>{title}</title>

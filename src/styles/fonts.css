@@ -1,0 +1,35 @@
+/* The two fonts of the site, which it serves itself: the policy allows no
+   other site. Only the `latin` files, from Google Fonts. The licences are in
+   src/fonts/. They do not have ⅓, ⅔ and ⅛: the system font shows these. */
+
+@font-face {
+  font-family: "Kalam";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("../fonts/kalam-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Kalam";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("../fonts/kalam-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("../fonts/atkinson-hyperlegible-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("../fonts/atkinson-hyperlegible-700.woff2") format("woff2");
+}

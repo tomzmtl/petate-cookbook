@@ -1,0 +1,209 @@
+# The design system "Fiche"
+
+The source for how the site looks and behaves. The code reads its values from `src/styles/tokens.css`, and this document names the same things. `tests/scripts/design-system.test.ts` compares the two.
+
+## How to use it
+
+- Build each page from the tokens and the components below. Only `tokens.css` has raw colours, font sizes, radii and shadows. Widths of columns, widths of lines and the widths in media queries can be raw.
+- If a page needs a token, a component or a state that is not here, add it here and in the code, in the same commit. A new token is not a new hue, and it has the contrast that "Contrast" asks for.
+- A token whose value changes with the width of the window changes in `tokens.css` only.
+
+| File | What it has |
+| --- | --- |
+| `src/styles/tokens.css` | The tokens |
+| `src/styles/fonts.css`, `src/fonts/` | The fonts and their licences |
+| `src/styles/global.css` | The page, and the components that a public page uses. On each page |
+| `src/styles/owner.css` | The components that only the owner sees. Only on private pages |
+| `src/styles/mark.css` | The component "Mark" alone. `owner.css` imports it |
+| `src/lib/icons.ts`, `src/components/Icon.astro`, `src/islands/Icon.tsx` | The icons |
+
+## Direction
+
+A family recipe card on a red checked tablecloth. The title is handwritten in blue ink, over one red line. All that you must read quickly is in a clear font. Each page is one card. The decoration stops there: no photo, no gradient wash, no moving decoration, no emoji. There is no dark mode.
+
+## Colours
+
+| Token | Use |
+| --- | --- |
+| `--color-card` | Cards, bars, navigation, and the background of a control |
+| `--color-ink` | Text. The background of ×2 when it is on |
+| `--color-muted` | Secondary text, borders of fields and secondary buttons |
+| `--color-pen` | Titles, links, primary buttons, step numbers, focus ring |
+| `--color-on-pen` | Text on the pen colour and on the danger colour |
+| `--color-line` | The lines of the card, between rows. Decoration only. Also the border of a disabled control |
+| `--color-rule` | The line under a title. Decoration only |
+| `--color-danger` | Deletions and errors only |
+| `--color-field` | Inside of a field |
+| `--color-cloth` | Tablecloth, light square |
+| `--color-check` | Tablecloth, stripes |
+| `--color-card-back` | The second card of a stack |
+| `--color-hover` | Behind a control or a row under the mouse |
+| `--color-pressed` | Behind a control or a row that is pressed |
+| `--color-pen-strong` | A primary button under the mouse or pressed |
+| `--color-danger-strong` | A filled danger button under the mouse or pressed |
+
+Blue is for actions. Red is for deletions and errors. The two decorative reds, `--color-rule` and `--color-check`, never carry a meaning.
+
+### Contrast
+
+- Text has 4.5:1 at least. The border of a control has 3:1 at least. The test calculates the pairs.
+- On the card: ink 15.0, pen 8.9, danger 7.7, muted 6.2. White on the pen colour: 9.0. On `--color-pressed`, the darkest background of a state, the muted colour has 5.0.
+- `--color-line` and `--color-rule` have less than 3:1, so they are never the only border of a control that works.
+- Colour alone never says something: a state also has a shape, a text or an attribute.
+
+### The tablecloth
+
+Two CSS gradients on the page background, with squares of `--cloth-square`. It scrolls with the page: a fixed background is slow on the iPad. It does not print.
+
+**No text and no icon directly on the tablecloth.** On its darkest square, the muted colour has only 2.7 and the pen colour 3.9. Text is always on a card or a bar. A control outside a card has the card colour as its background.
+
+## Type
+
+| Token | Font | Use |
+| --- | --- | --- |
+| `--font-hand` | Kalam 700 and 400 | Page titles, section titles, step numbers (700). The recipe names in the list (400) |
+| `--font-text` | Atkinson Hyperlegible 400 and 700 | All the rest, quantities included |
+
+Never use the handwriting for quantities, ingredients, steps, articles, buttons, fields or messages: "1 l" and "1 ½" are hard to read in it.
+
+| Token | Below 700 px | From 700 px | Use |
+| --- | --- | --- | --- |
+| `--size-title` | 2.25rem | 2.875rem | Page title |
+| `--size-section` | 1.7rem | 1.7rem | Section title |
+| `--size-recipe-name` | 1.4rem | 1.6rem | A recipe in the list |
+| `--size-text` | 1.0625rem | 1.0625rem | Text |
+| `--size-recipe` | 1.125rem | 1.25rem | Ingredients and steps |
+| `--size-read` | 1.25rem | 1.625rem | The steps in the read mode |
+| `--size-small` | 0.875rem | 0.875rem | Small text. Nothing is smaller |
+| `--size-number` | 1.75rem | 1.75rem | The number of a step |
+| `--size-number-read` | 2rem | 2rem | The number of a step in the read mode |
+
+Sizes are in `rem`, so the zoom of the browser works. The font files are the `latin` files only: the system font shows ⅓, ⅔ and ⅛. `Base.astro` preloads Kalam 700 and Atkinson Hyperlegible 400.
+
+## Spaces and places
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--space-1` | 4 px | Between things that are one thing |
+| `--space-2` | 8 px | Between an icon and its text, a label and its field |
+| `--space-3` | 12 px | Between the parts of a row |
+| `--space-4` | 16 px | Between paragraphs, and around the page |
+| `--space-5` | 24 px | Between groups |
+| `--space-6` | 32 px | Between sections |
+| `--space-7` | 48 px | Between columns |
+| `--card-side` | 16 px, and 32 px from 700 px | From the edge of a card to its content |
+| `--target` | 44 px | The smallest side of what a finger touches |
+| `--cloth-square` | 24 px | A square of the tablecloth |
+
+The spaces are in `rem`.
+
+| Token | Use |
+| --- | --- |
+| `--edge-top`, `--edge-bottom` | The height of what sticks to the top and to the bottom of the window. 0 without a bar. What puts a bar there sets them. What sticks to an edge of the window uses them, and `html` keeps a field or a link with the focus out of them |
+| `--safe-top`, `--safe-right`, `--safe-bottom`, `--safe-left` | The safe areas of the device. Never write `env()` in another file |
+
+The page goes under the safe areas, so its content must stay out of them at all four sides. Playwright has no safe areas: to look at them, set the four names on `<html>` by hand, for example to 44px.
+
+## Shapes and motion
+
+| Token | Use |
+| --- | --- |
+| `--radius-card` | A card |
+| `--radius-control` | Buttons and fields |
+| `--radius-round` | ×2, chips, marks and check circles |
+| `--shadow-card` | A card, or a control on the tablecloth |
+| `--shadow-drag` | A row that you drag |
+| `--duration` | Each transition, 150 ms. Only as an answer to a tap or the mouse |
+
+With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops each transition and animation.
+
+## States
+
+| State | Look |
+| --- | --- |
+| Hover | `--color-hover` as the background. A filled button gets its strong colour. Only in `@media (hover: hover)`, or the look stays after a tap on the iPad |
+| Pressed | `--color-pressed` as the background. A filled button gets its strong colour. Nothing moves |
+| Focus | An outline of 3 px in the pen colour, from `:focus-visible` |
+| Disabled | Card background, muted text, `--color-line` as the border, also for a filled button. No hover and no pressed look |
+| On (×2) | Ink background, card colour as the text |
+| Selected (a search result in the editor) | Pen background, `--color-on-pen` as the text |
+| Error of a field | A full border in the danger colour, from `aria-invalid="true"`, and the message next to it |
+
+`global.css` gives hover, pressed, focus and disabled to each link and button. A class with a background of its own gives its own states.
+
+## Components
+
+### Public components (`global.css`)
+
+**Card**, `.card`. The base of each page. Its first child is the title, `<h1>`, over the red line, which goes from edge to edge.
+
+**Stack of cards**, `.card.stack`. A second card shows behind the first. Only on `/` and `/connexion`. No parent of the card can have a background, or it hides the second card.
+
+**Row**, `.row`. Text on a line of the card, 44 px high at least. The parts are next to each other, with `--space-3` between them.
+
+**Link**, `<a>`. Pen colour and underlined. A link that is a target of its own is 44 px high at least.
+
+**Secondary button**, `<button>` with no class, or `.button` on a link. Card background and muted border. A button with an icon and a text also gets `.button`, which puts them on one line.
+
+**Primary button**, `.primary`. Pen background. One for each group of actions at most. On a link: `.button.primary`.
+
+**Icon button**, `.icon-button`. 44 × 44 px, no visible border, one icon. It always has an accessible name (`aria-label`).
+
+**Text field**, `<input>`, `<textarea>` and `<select>`. White, muted border, and a visible `<label>`. It fills its container. Exception: the fields in a row of the editor and the field of a variant have a hidden label, because the titles of the columns or the row say what they are. States: normal, focus, disabled, error.
+
+**Message**, `.error`. A text in the danger colour, next to its cause. For a field, `aria-describedby` names it. A message that comes after an action has `role="alert"`.
+
+**×2**, `.double` in `src/styles/recette.css`. A round button with `aria-pressed`. Filled when it is on. Disabled until its script runs.
+
+### Components of the owner (`owner.css`)
+
+**Danger button**, `.danger`. Two variants:
+
+- Filled, `.danger`: only for the answer to a question in the page, such as "Vider", or "Supprimer" after "Supprimer « … » ?".
+- With a border, `.danger.outline`: each other button that deletes or starts a deletion.
+
+"Supprimer ce produit" is not a button: it stays a link, in the danger colour.
+
+**Quiet button**, `.quiet`. Text only, muted. For an action that is rare, such as "Se déconnecter".
+
+**Search field**, `.search-field`. A container with the magnifying glass and an `<input type="search">`:
+
+- Normal: the "×" is the one of the browser. It works without JavaScript.
+- With our own "×", `.search-field.clearable`: an `.icon-button` in the container clears the field. The one of the browser does not show. There is never more than one "×".
+
+**Check circle**, `.check-circle`. An empty circle, or a filled one with a check mark (`.checked`). It is a picture in the button of a row: `aria-hidden="true"`, and the button says the state.
+
+**Chip**, `.chip`. A variant in the search results: a secondary button with round ends. Disabled when it is already on the list.
+
+**Mark**, `.mark`. The state of a recipe next to its name: "Brouillon" or "Publiée". It is a text, not a control. Muted, with round ends.
+
+**Drag handle**, `.handle`. A button with the icon of a grip, 44 px wide, at the end or at the start of a row. A drag starts only there. It has an accessible name, and the keyboard moves the row. The row that you drag has `--shadow-drag`.
+
+**Navigation**. The three places "Recettes", "Liste" and "Inventaire", always in this order. A bar at the bottom of the window below 700 px, with an icon and a text for each place, and at the top from 700 px. It stays in view while the page scrolls, and sets `--edge-top` or `--edge-bottom`. The current place has `aria-current` and does not depend on colour alone. It is not in the code yet: the commit that adds it completes this text.
+
+### Icons
+
+`<Icon shape={plus} />` with an export of `src/lib/icons.ts`. The two components write the same SVG element: a `viewBox` of 24, the colour of the text, one line weight, `aria-hidden="true"`. Import only the icons that the page uses. No icon font, no emoji, no package.
+
+| Name | Meaning |
+| --- | --- |
+| `book`, `list`, `box` | Recettes and the read mode, Liste, Inventaire |
+| `plus`, `check`, `cross`, `bin` | Add, done, close or clear or remove, delete |
+| `search`, `grip` | Search, drag handle |
+| `back`, `up`, `down`, `chevron` | Way back, move up, move down, open and close |
+
+## The owner's CSS on public pages
+
+`/` and `/recettes/<slug>` are public. Their HTML, style sheets and scripts have no trace of what only the owner sees: no class name, no comment, no address.
+
+- `global.css` and `tokens.css` are on these pages, so they name nothing of the owner.
+- Astro puts the CSS of an imported component or style sheet in the public page, also when the component is not rendered. So a public page never imports `owner.css` or `mark.css` directly.
+- What the owner sees there gets its CSS inline: `import css from "./x.css?inline"`, then `<style is:inline set:html={css}>`, rendered only when the reader is signed in.
+
+## Traps
+
+- The Content-Security-Policy refuses each `data:` address in CSS and in `<img>`. Use no image and no icon in CSS. Icons are SVG elements in the page. A font file is larger than 4 KB, so the build writes it as a file in `/_astro/`.
+- The kitchen iPad has Safari 15. Do not use `:has()`, `dvh`, container queries, nesting, `color-mix()`, `size-adjust`, `@layer`, `inert`, `overflow: clip` or `accent-color`. No script finds them. `:where()`, `:is()`, `inset`, `gap` and `env()` are good.
+- iPadOS before 15.4 does not know `:focus-visible`. Never write `outline: none`, or the ring of the browser goes away there.
+- `:where()` has no weight: one class wins over the base of a link, a field or a button. A class that sets a background also takes the background of the states away, so it must set them again.
+- A long card must not turn with `rotate()`: its end goes out of the window at the side.

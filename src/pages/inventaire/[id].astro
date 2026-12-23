@@ -17,6 +17,7 @@ import { getProduct } from "../../lib/server/catalog/products";
 import { isOnList } from "../../lib/server/list/entries";
 import { recipesUsing } from "../../lib/server/recipes/usage";
 import { limitQuery } from "../../lib/search";
+import "../../styles/owner.css";
 
 const id = Astro.params.id ?? "";
 let invalid: Extract<FormOutcome, { kind: "invalid" }> | null = null;

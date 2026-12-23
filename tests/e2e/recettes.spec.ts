@@ -612,7 +612,7 @@ test.describe("l'éditeur, vu de l'iPad", () => {
       }
       for (const text of texts) {
         expect(text, path).not.toMatch(
-          /[ée]dit(eur|or)|modifier|nouvelle recette|mouse-only|\(hover: ?hover\)|pointer: ?fine/i,
+          /[ée]dit(eur|or)|modifier|nouvelle recette|mouse-only|pointer: ?fine/i,
         );
       }
     }

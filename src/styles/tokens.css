@@ -1,0 +1,98 @@
+/* The tokens of the design system "Fiche" (docs/design-system.md). This is the
+   only file with raw colours, font sizes, radii and shadows, and
+   tests/scripts/design-system.test.ts checks it. A new token goes in the
+   document too. This file is public: it names nothing that only the owner
+   sees. */
+:root {
+  /* Colours */
+  --color-card: #fffefa;
+  --color-ink: #1c2540;
+  --color-muted: #57607a;
+  --color-pen: #1f4691;
+  --color-on-pen: #ffffff;
+  --color-line: #b9cdea;
+  --color-rule: #dd7a83;
+  --color-danger: #a4161a;
+  --color-field: #ffffff;
+  --color-cloth: #fdf3f2;
+  --color-check: rgb(200 45 55 / 0.27);
+  --color-card-back: #f4f1e6;
+  --color-hover: #eef3fb;
+  --color-pressed: #dce7f7;
+  --color-pen-strong: #17366f;
+  --color-danger-strong: #7d1013;
+
+  /* Type. The sizes are in rem, so the zoom of the browser works. */
+  --font-hand: "Kalam", system-ui, sans-serif;
+  --font-text: "Atkinson Hyperlegible", system-ui, sans-serif;
+  --size-title: 2.25rem;
+  --size-section: 1.7rem;
+  --size-recipe-name: 1.4rem;
+  --size-text: 1.0625rem;
+  --size-recipe: 1.125rem;
+  --size-read: 1.25rem;
+  --size-small: 0.875rem;
+  --size-number: 1.75rem;
+  --size-number-read: 2rem;
+
+  /* Spaces: 4, 8, 12, 16, 24, 32 and 48 px */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  /* From the edge of a card to its content. */
+  --card-side: var(--space-4);
+  /* The smallest side of what a finger touches: 44 px. */
+  --target: 2.75rem;
+  /* A square of the tablecloth. */
+  --cloth-square: 24px;
+
+  /* Shapes */
+  --radius-card: 5px;
+  --radius-control: 6px;
+  --radius-round: 999px;
+  --shadow-card:
+    0 1px 2px rgb(28 37 64 / 0.35), 0 8px 18px -8px rgb(28 37 64 / 0.4);
+  --shadow-drag:
+    0 2px 4px rgb(28 37 64 / 0.35), 0 12px 24px -6px rgb(28 37 64 / 0.5);
+
+  /* Motion, only as an answer to a tap */
+  --duration: 150ms;
+
+  /* The height of what sticks to the top and to the bottom of the window.
+     What puts a bar there sets these again. */
+  --edge-top: 0px;
+  --edge-bottom: 0px;
+
+  /* The safe areas of the device. All other files use these names and not
+     env(), so a test by hand can set them. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Temporary: the old names, for the pages that do not use the design system
+     yet. Task 12 of the plan removes them. */
+  --space: var(--space-4);
+  --color-text: var(--color-ink);
+  --color-bg: var(--color-card);
+}
+
+@media (min-width: 700px) {
+  :root {
+    --size-title: 2.875rem;
+    --size-recipe-name: 1.6rem;
+    --size-recipe: 1.25rem;
+    --size-read: 1.625rem;
+    --card-side: var(--space-6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration: 0ms;
+  }
+}
