@@ -8,7 +8,12 @@ import {
   listEntries,
   setInCart,
 } from "../../src/lib/server/list/entries";
-import { getRecipe, listRecipes } from "../../src/lib/server/recipes/recipes";
+import {
+  getRecipe,
+  getRecipeById,
+  listRecipes,
+  listUnitWords,
+} from "../../src/lib/server/recipes/recipes";
 import { recipeView } from "../../src/lib/server/recipes/view";
 
 type Row = Record<string, string | number | null>;
@@ -263,6 +268,84 @@ describe("getRecipe", () => {
 
     expect(await getRecipe(env.DB, "inconnue", OWNER)).toBeNull();
     expect(await getRecipe(env.DB, "Mauvaise", OWNER)).toBeNull();
+  });
+});
+
+describe("getRecipeById", () => {
+  it("gives a draft too, with its slug, its version and its lines", async () => {
+    await insert(
+      ...catalog,
+      recipe("id-salade", "Salade", {
+        slug: "salade",
+        draft: 1,
+        steps: '["Couper."]',
+        updated_at: NOW + 7,
+      }),
+      line("l1", "id-salade", {
+        position: 1,
+        product_id: "prod-olives",
+        variant_id: "var-vertes",
+      }),
+      line("l2", "id-salade", { position: 0, label: "Cumin" }),
+    );
+
+    const found = await getRecipeById(env.DB, "id-salade");
+
+    expect(found).toEqual({
+      ...(await getRecipe(env.DB, "salade", OWNER)),
+      slug: "salade",
+      version: NOW + 7,
+    });
+    expect(found?.lines).toMatchObject([
+      { label: "Cumin" },
+      { productName: "Olives fictives", variantName: "vertes" },
+    ]);
+  });
+
+  it("gives null for an unknown id, and for a slug", async () => {
+    await insert(recipe("id-salade", "Salade", { slug: "salade" }));
+
+    expect(await getRecipeById(env.DB, "inconnue")).toBeNull();
+    expect(await getRecipeById(env.DB, "salade")).toBeNull();
+  });
+
+  it("leaves the slug and the version out of the public reading", async () => {
+    await insert(recipe("tarte", "Tarte"));
+
+    const found = await getRecipe(env.DB, "tarte", PUBLIC);
+
+    expect(Object.keys(found!).sort()).toEqual([
+      "draft",
+      "id",
+      "lines",
+      "name",
+      "steps",
+    ]);
+  });
+});
+
+describe("listUnitWords", () => {
+  it("gives each free word once, sorted without accents, and no measure", async () => {
+    const words = ["pincée", "gousse", "Écorce", "gousse", "tasses", "c.a the"];
+    await insert(
+      recipe("salade", "Salade", { draft: 1 }),
+      ...words.map((word, i) =>
+        line(`l${i}`, "salade", {
+          position: i,
+          quantity: 1,
+          unit_word: word,
+          label: "x",
+        }),
+      ),
+      line("m", "salade", { quantity: 1, unit: "cup", label: "x" }),
+      line("n", "salade", { label: "x" }),
+    );
+
+    expect(await listUnitWords(env.DB)).toEqual(["Écorce", "gousse", "pincée"]);
+  });
+
+  it("gives an empty list with no recipe", async () => {
+    expect(await listUnitWords(env.DB)).toEqual([]);
   });
 });
 
