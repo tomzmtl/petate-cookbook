@@ -71,17 +71,21 @@
   white-space: pre;
 }
 
-.recipe .double {
-  min-width: 3.5rem;
+.recipe button {
   padding-block: 0;
-  border: 2px solid var(--color-text);
+  border: 1px solid var(--muted);
   border-radius: 999px;
   background: var(--color-bg);
   color: var(--color-text);
-  font-size: 1.25rem;
-  font-weight: 600;
   /* Two fast taps are two taps, not a zoom. */
   touch-action: manipulation;
+}
+
+.recipe .double {
+  min-width: 3.5rem;
+  border: 2px solid var(--color-text);
+  font-size: 1.25rem;
+  font-weight: 600;
 }
 
 .recipe .double[aria-pressed="true"] {
@@ -89,7 +93,7 @@
   color: var(--color-bg);
 }
 
-.recipe .double:disabled {
+.recipe button:disabled {
   border-color: var(--line);
   color: var(--muted);
 }
@@ -106,8 +110,51 @@
 }
 
 .recipe ul li {
+  display: flex;
+  align-items: center;
+  gap: var(--space);
   padding-block: calc(var(--space) / 2);
   border-bottom: 1px solid var(--line);
+}
+
+.recipe .line {
+  flex: 1;
+  min-width: 0;
+}
+
+/* One width for every text, so a line doesn't wrap in another way after a
+   tap. The margin lets it use the padding of the line. */
+.recipe .action {
+  position: relative;
+  flex: none;
+  display: grid;
+  width: 8rem;
+  margin-block: calc(var(--space) / -4);
+  font-size: 1rem;
+}
+
+.recipe .action button {
+  padding-inline: 0;
+}
+
+.recipe .action > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  color: var(--muted);
+}
+
+/* In view also when the list is longer than the screen. */
+.recipe .error {
+  position: sticky;
+  bottom: 0;
+  padding-block: calc(var(--space) / 2);
+  background: var(--color-bg);
+}
+
+.recipe .error:empty {
+  display: none;
 }
 
 .recipe .quantity {
@@ -148,6 +195,9 @@
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
     column-gap: calc(var(--space) * 2);
     max-width: none;
+    /* Down to the end of the page, through the padding of the body. Without
+       it, the last of the scroll pushes the top of the ingredients out. */
+    margin-block-end: calc(var(--space) * -1);
   }
 
   .recipe .both .ingredients {
@@ -159,5 +209,26 @@
     overflow-y: auto;
     /* Room for the scroll bar. */
     padding-inline-end: var(--space);
+    /* On the title instead, or lines show above a message at the top. */
+    padding-block-start: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .recipe .both .heading {
+    padding-block-start: var(--space);
+  }
+
+  /* Below the title here: the bottom of this column is under the edge of the
+     screen until the page scrolls. */
+  .recipe .both .error {
+    order: 1;
+    top: 0;
+    bottom: auto;
+    z-index: 1;
+  }
+
+  .recipe .both .ingredients ul {
+    order: 2;
   }
 }
