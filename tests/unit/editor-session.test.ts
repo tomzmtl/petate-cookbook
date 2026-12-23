@@ -8,6 +8,7 @@ import {
   changeStep,
   chooseVariant,
   type Form,
+  leaveSlug,
   moveRow,
   removeLink,
   removeRow,
@@ -339,6 +340,42 @@ describe("applyAnswer: saved", () => {
     expect(isDirty(editForm(saved, rename("Soupe")))).toBe(false);
   });
 
+  it("keeps the published address if the name changed during Publier", () => {
+    const typing = (form: Form) => changeName(form, "Soupe verte", true);
+
+    const published = save(open(), ok(11), {
+      action: "publish",
+      during: typing,
+    });
+    expect(published.form).toMatchObject({
+      name: "Soupe verte",
+      slug: "soupe",
+    });
+    expect(isDirty(published)).toBe(true);
+    expect(send(published).sent.body.slug).toBe("soupe");
+
+    // A draft has no link to break.
+    expect(save(open(), ok(11), { during: typing }).form.slug).toBe(
+      "soupe-verte",
+    );
+  });
+
+  it("keeps an address that the owner changed during Publier", () => {
+    const typed = save(open(), ok(11), {
+      action: "publish",
+      during: (form) =>
+        changeSlug(changeName(form, "Soupe verte", true), "ma-soupe"),
+    });
+    expect(typed.form.slug).toBe("ma-soupe");
+
+    // Emptied and left: it follows the name, by the owner's choice.
+    const emptied = save(open({ slug: "autre" }), ok(11), {
+      action: "publish",
+      during: (form) => leaveSlug(changeSlug(form, ""), true),
+    });
+    expect(emptied.form.slug).toBe("soupe");
+  });
+
   it("lets the slug follow the name again after Remettre en brouillon", () => {
     const same = save(open({ draft: false }), ok(11), { action: "unpublish" });
     const next = editForm(same, (form) => changeName(form, "Velouté", true));
@@ -450,6 +487,28 @@ describe("applyAnswer: a conflict", () => {
     expect(stateAfter(false, false)).toBeNull();
   });
 
+  it("says the new state again at each question, until a save succeeds", () => {
+    const newState = ({ refusals }: Session) =>
+      refusals[0].kind === "conflict" ? refusals[0].newState : undefined;
+    const first = save(open(), conflict(20, false));
+
+    const second = save(first, conflict(20, false));
+    expect(newState(second)).toBe("published");
+
+    // Also after an "Enregistrer quand même" that failed.
+    const failed = save(second, refused(0), { mode: "overwrite" });
+    const third = save(failed, conflict(21, false));
+    expect(newState(third)).toBe("published");
+
+    // A draft again, as the page had it.
+    expect(newState(save(third, conflict(22, true)))).toBeNull();
+
+    // The owner answered: from here, the page knows that it is public.
+    const saved = save(third, ok(23), { mode: "overwrite" });
+    expect(newState(save(saved, conflict(30, false)))).toBeNull();
+    expect(newState(save(saved, conflict(30, true)))).toBe("draft");
+  });
+
   it("applies the needs of a public recipe if it is published now", () => {
     const session = save(open({ steps: [] }), conflict(20, false));
 
@@ -550,6 +609,34 @@ describe("applyAnswer: the recipe was deleted", () => {
       expect(isDirty(saved)).toBe(false);
     },
   );
+
+  it("fills an empty address of the new draft, also if it was public", () => {
+    const emptied = editForm(save(open({ draft: false }), deleted), (form) =>
+      changeSlug(form, ""),
+    );
+    // The page still knows a public recipe, so a plain save refuses.
+    const { session } = prepareSave(emptied, "save", "normal");
+    expect(session.form.errors.slug).toBe("Écrivez une adresse.");
+
+    const { session: busy, sent } = send(session, "save", "as-new");
+
+    expect(sent.body).toMatchObject({ slug: "soupe", draft: true });
+    expect(busy.form).toMatchObject({ slug: "soupe", errors: {} });
+  });
+
+  it("refuses an empty address if the new recipe is public", () => {
+    // "Publier" was refused twice: the recipe was public, then deleted.
+    const conflicted = save(open(), conflict(20, false), { action: "publish" });
+    const session = editForm(
+      save(conflicted, deleted, { mode: "overwrite" }),
+      (form) => changeSlug(form, ""),
+    );
+
+    const prepared = prepareSave(session, "save", "as-new");
+
+    expect(prepared.sent).toBeNull();
+    expect(prepared.session.form.errors.slug).toBe("Écrivez une adresse.");
+  });
 
   it("keeps the question open while a field has an error", () => {
     const session = editForm(save(open(), deleted), rename(""));

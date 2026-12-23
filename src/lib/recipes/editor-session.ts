@@ -6,6 +6,7 @@ import {
   fingerprint,
   type Form,
   initialForm,
+  keepPublishedSlug,
   leaveSlug,
   markGone,
   problemText,
@@ -58,6 +59,11 @@ export interface Session {
     slug: string;
     draft: boolean;
   } | null;
+  /**
+   * Whether the recipe was a draft for the page before a conflict put the
+   * stored state in `saved`. Null: no conflict since the last save.
+   */
+  draftBefore: boolean | null;
   form: Form;
   catalog: CatalogProduct[];
   /** The fingerprint of the saved content. */
@@ -83,6 +89,7 @@ export function initialSession({ recipe, catalog }: EditorProps): Session {
   return {
     id,
     saved: version === null ? null : { version, name, slug, draft },
+    draftBefore: null,
     form,
     catalog,
     savedMark: fingerprint(form),
@@ -137,12 +144,17 @@ export function prepareSave(
     }
   }
 
-  // A save counts as leaving each field.
-  let form = leaveSlug(session.form, isDraft(session));
+  const draft = draftToSave(session, action, mode);
+  // A save counts as leaving each field. For a new recipe, the state of the
+  // deleted one does not matter.
+  let form = leaveSlug(
+    session.form,
+    mode === "as-new" ? draft : isDraft(session),
+  );
   for (const { key } of form.rows) {
     form = settleRow(form, key, session.catalog);
   }
-  const request = toRequest(form, draftToSave(session, action, mode));
+  const request = toRequest(form, draft);
 
   if (request.refused || request.needs) {
     const refusals: Refusal[] = [...questions];
@@ -235,15 +247,18 @@ export function applyAnswer(
 
 function applySuccess(
   session: Session,
-  { body, action, form }: Sent,
+  { body, action, form: sent }: Sent,
   version: number,
 ): Session {
   const { name, slug, draft } = body;
+  const { form } = session;
   return withState(
     {
       ...session,
+      form: draft ? form : keepPublishedSlug(form, sent),
+      draftBefore: null,
       // Of what was sent: a text typed since is a change that is not saved.
-      savedMark: fingerprint(form),
+      savedMark: fingerprint(sent),
       notice: action,
       refusals: [],
     },
@@ -273,7 +288,10 @@ function applyConflict(session: Session, sent: Sent, body: unknown): Session {
   ) {
     return refuse(session, "failed");
   }
-  const changed = draft !== isDraft(session);
+  // Not the state in `saved`: an earlier conflict can have put it there, and
+  // each question must say what "Enregistrer quand même" would replace.
+  const draftBefore = session.draftBefore ?? isDraft(session);
+  const changed = draft !== draftBefore;
   const refusal: Refusal = {
     kind: "conflict",
     action: sent.action,
@@ -281,7 +299,7 @@ function applyConflict(session: Session, sent: Sent, body: unknown): Session {
     newState: changed ? (draft ? "draft" : "published") : null,
   };
   return withState(
-    { ...session, refusals: [refusal] },
+    { ...session, draftBefore, refusals: [refusal] },
     {
       // Its own version stays, so each other save gives the question again.
       version: session.saved?.version ?? null,

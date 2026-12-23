@@ -162,6 +162,16 @@ export function leaveSlug(form: Form, draft: boolean): Form {
   return refreshTexts(form, { ...form, slug, slugFollows: true });
 }
 
+/**
+ * After a save that published the recipe with the address of `sent`: if the
+ * address only followed the name since, it goes back, so the next save does not
+ * break the public link. An address that the owner chose since stays.
+ */
+export function keepPublishedSlug(form: Form, sent: Form): Form {
+  if (!sent.slugFollows || !form.slugFollows) return form;
+  return refreshTexts(form, { ...form, slug: sent.slug });
+}
+
 /** Of the browser, and of the page. It names the saved recipe. */
 export function pageTitle(saved: { name: string } | null): string {
   return saved ? `Modifier : ${saved.name}` : "Nouvelle recette";
