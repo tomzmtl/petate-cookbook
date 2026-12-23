@@ -1,0 +1,108 @@
+---
+// Public, for reading only (src/lib/server/auth/routes.ts). One recipe
+// (spec/SPEC-recipes.md, "The recipe page"). The signed-in owner also gets the
+// drafts and the links to the private pages. The public response has no trace
+// of either: an address that the public may not open answers exactly as one
+// that doesn't exist. This page writes only what is in the view.
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import { listEntries } from "../../lib/server/list/entries";
+import { getRecipe } from "../../lib/server/recipes/recipes";
+import { recipeView } from "../../lib/server/recipes/view";
+import "../../styles/recette.css";
+
+const { signedIn } = Astro.locals;
+const [recipe, entries] = await Promise.all([
+  getRecipe(env.DB, Astro.params.slug ?? "", { drafts: signedIn }),
+  signedIn ? listEntries(env.DB) : null,
+]);
+const view = recipe && recipeView(recipe, entries);
+if (!view) Astro.response.status = 404;
+
+const hasLines = view !== null && view.lines.length > 0;
+const hasSteps = view !== null && view.steps.length > 0;
+---
+
+<Base title={view ? view.name : "Recette introuvable"}>
+  {view ? (
+    <main class="recipe">
+      <nav>
+        <a href="/">← Recettes</a>
+        {signedIn && (
+          <>
+            <a href="/liste">Liste</a>
+            <a href="/inventaire">Inventaire</a>
+          </>
+        )}
+      </nav>
+      <header>
+        <h1>{view.name}</h1>
+        {view.draft && <span class="mark">Brouillon</span>}
+      </header>
+
+      <div class:list={["parts", { both: hasLines && hasSteps }]}>
+        {hasLines && (
+          <section class="ingredients" aria-labelledby="ingredients">
+            <div class="heading">
+              <h2 id="ingredients">
+                Ingrédients
+                <span class="factor" hidden>
+                  {" "}
+                  ×2
+                </span>
+              </h2>
+              {/* Disabled until recipe-double.ts runs. */}
+              {view.hasQuantity && (
+                <button
+                  type="button"
+                  class="double"
+                  aria-pressed="false"
+                  disabled
+                >
+                  ×2
+                </button>
+              )}
+            </div>
+            <ul role="list">
+              {view.lines.map(({ quantity, name, note }) => (
+                <li>
+                  {quantity && (
+                    <>
+                      <span class="quantity" data-other={quantity.twice}>
+                        {quantity.once}
+                      </span>
+                      {" · "}
+                    </>
+                  )}
+                  {name}
+                  {note && <span class="note">, {note}</span>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {hasSteps && (
+          <section class="steps" aria-labelledby="steps">
+            <h2 id="steps">Préparation</h2>
+            <ol>
+              {view.steps.map((step) => (
+                <li>{step}</li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+    </main>
+  ) : (
+    <main class="recipe">
+      <nav>
+        <a href="/">← Recettes</a>
+      </nav>
+      <h1>Recette introuvable</h1>
+    </main>
+  )}
+</Base>
+
+{view?.hasQuantity && <script>
+  import "../../scripts/recipe-double";
+</script>}

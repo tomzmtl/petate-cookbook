@@ -1,0 +1,163 @@
+/* A recipe (/recettes/<slug>), read at arm's length on the kitchen iPad
+   (Safari 15). This file is public: it names nothing that only the owner
+   sees. */
+.recipe {
+  --line: #e6dfd2;
+  --muted: #6b6358;
+  max-width: 40rem;
+}
+
+.recipe nav {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: calc(var(--space) * 1.5);
+}
+
+.recipe nav a {
+  display: inline-flex;
+  align-items: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.recipe header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) / 2) var(--space);
+}
+
+.recipe h1,
+.recipe h2 {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.recipe h1 {
+  margin-block: calc(var(--space) / 2);
+  font-size: 2rem;
+}
+
+.recipe h2 {
+  font-size: 1.5rem;
+}
+
+.recipe .mark {
+  flex: none;
+  padding: 0 0.6em;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.recipe section {
+  padding-block: var(--space);
+}
+
+/* As high as the button, so both titles are on one line in two columns. */
+.recipe .heading,
+.recipe .steps h2 {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.recipe .heading {
+  gap: var(--space);
+}
+
+.recipe .factor {
+  white-space: pre;
+}
+
+.recipe .double {
+  min-width: 3.5rem;
+  padding-block: 0;
+  border: 2px solid var(--color-text);
+  border-radius: 999px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 1.25rem;
+  font-weight: 600;
+  /* Two fast taps are two taps, not a zoom. */
+  touch-action: manipulation;
+}
+
+.recipe .double[aria-pressed="true"] {
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+.recipe .double:disabled {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.recipe ul,
+.recipe ol {
+  margin: calc(var(--space) / 2) 0 0;
+  font-size: 1.25rem;
+}
+
+.recipe ul {
+  list-style: none;
+  padding: 0;
+}
+
+.recipe ul li {
+  padding-block: calc(var(--space) / 2);
+  border-bottom: 1px solid var(--line);
+}
+
+.recipe .quantity {
+  font-weight: 600;
+}
+
+.recipe .note {
+  color: var(--muted);
+}
+
+.recipe ol {
+  padding-inline-start: 2em;
+}
+
+.recipe ol li {
+  padding-block: calc(var(--space) / 2);
+  padding-inline-start: 0.25em;
+}
+
+.recipe ol li::marker {
+  font-weight: 600;
+}
+
+/* The iPad in landscape (1024 px), and no phone. The ingredients stay in view
+   while the steps scroll, and scroll by themselves when they are higher than
+   the screen. */
+@media (min-width: 1000px) {
+  .recipe {
+    max-width: 72rem;
+  }
+
+  .recipe .parts {
+    max-width: 40rem;
+  }
+
+  .recipe .both {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    column-gap: calc(var(--space) * 2);
+    max-width: none;
+  }
+
+  .recipe .both .ingredients {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    box-sizing: border-box;
+    max-height: 100vh;
+    overflow-y: auto;
+    /* Room for the scroll bar. */
+    padding-inline-end: var(--space);
+  }
+}
