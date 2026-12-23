@@ -67,6 +67,18 @@ export async function listEntries(db: D1Database): Promise<ListEntry[]> {
   return entries.results.map((row) => toEntry(row, byEntry.get(row.id) ?? []));
 }
 
+/** Whether the product or one of its variants is on the list or in the cart. */
+export async function isOnList(
+  db: D1Database,
+  productId: string,
+): Promise<boolean> {
+  const row = await db
+    .prepare("SELECT 1 FROM list_entries WHERE product_id = ? LIMIT 1")
+    .bind(productId)
+    .first();
+  return row !== null;
+}
+
 /**
  * Puts the pair on the list. If it's already there, nothing is added; if it
  * was in the cart, it comes back out. An unknown product, or a variant that

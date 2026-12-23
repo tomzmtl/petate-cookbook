@@ -16,6 +16,7 @@ import {
 import {
   addEntry,
   clearCart,
+  isOnList,
   listEntries,
   setInCart,
 } from "../../src/lib/server/list/entries";
@@ -521,5 +522,30 @@ describe("clearCart", () => {
   it("ignores unknown ids and an empty list", async () => {
     expect(await clearCart(env.DB, [crypto.randomUUID()])).toBe(0);
     expect(await clearCart(env.DB, [])).toBe(0);
+  });
+});
+
+describe("isOnList", () => {
+  it("is true for a product to buy, and false for the others", async () => {
+    const lait = await given("Lait");
+    const pain = await given("Pain", ["complet"]);
+    await added(lait.id);
+
+    expect(await isOnList(env.DB, lait.id)).toBe(true);
+    expect(await isOnList(env.DB, pain.id)).toBe(false);
+  });
+
+  it("counts one of its variants", async () => {
+    const olives = await given("Olives", ["vertes", "kalamata"]);
+    await added(olives.id, olives.variants[1].id);
+
+    expect(await isOnList(env.DB, olives.id)).toBe(true);
+  });
+
+  it("counts an entry in the cart", async () => {
+    const lait = await given("Lait");
+    await setInCart(env.DB, await added(lait.id), true, NOW);
+
+    expect(await isOnList(env.DB, lait.id)).toBe(true);
   });
 });

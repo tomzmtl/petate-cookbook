@@ -1,6 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { nameKey } from "../../src/lib/normalize";
 import {
   createProduct,
   getProduct,
@@ -19,10 +20,30 @@ const LATER = NOW + 60_000;
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM recipes"),
     env.DB.prepare("DELETE FROM product_variants"),
     env.DB.prepare("DELETE FROM products"),
   ]);
 });
+
+/** A recipe with one line that uses the product, and maybe a variant. */
+async function givenRecipe(
+  name: string,
+  productId: string,
+  variantId: string | null = null,
+) {
+  const id = nameKey(name);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO recipes (id, slug, name, name_key, created_at, updated_at)
+       VALUES (?1, ?1, ?2, ?1, ?3, ?3)`,
+    ).bind(id, name, NOW),
+    env.DB.prepare(
+      `INSERT INTO recipe_ingredients (id, recipe_id, position, product_id, variant_id)
+       VALUES (?1, ?1, 0, ?2, ?3)`,
+    ).bind(id, productId, variantId),
+  ]);
+}
 
 /** A product with these variants, added in order. */
 async function given(name: string, variants: string[] = []) {
@@ -224,6 +245,73 @@ describe("renameVariant", () => {
 });
 
 describe("deleteVariant", () => {
+  /**
+   * The database, where `action` happens directly before the batch that
+   * deletes: another request at the same moment.
+   */
+  function racing(action: () => Promise<unknown>): D1Database {
+    return new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "batch") {
+          return async (statements: D1PreparedStatement[]) => {
+            await action();
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+
+  it("refuses a variant that a recipe uses, and leaves the order as it was", async () => {
+    const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
+    // Numbering with a gap, which a deletion would close.
+    await env.DB.prepare(
+      "UPDATE product_variants SET position = 7 WHERE id = ?",
+    )
+      .bind(olives.variants[2].id)
+      .run();
+    await givenRecipe("Salade", olives.id, olives.variants[1].id);
+
+    expect(
+      await deleteVariant(env.DB, olives.id, olives.variants[1].id),
+    ).toEqual({
+      ok: false,
+      reason: "used-by-recipes",
+      recipes: [{ name: "Salade", slug: "salade" }],
+    });
+    expect(await variantNames(olives.id)).toEqual([
+      "vertes",
+      "noires",
+      "kalamata",
+    ]);
+    expect(await positions(olives.id)).toEqual([0, 1, 7]);
+  });
+
+  it("deletes a free variant of a product that a recipe uses", async () => {
+    const olives = await given("Olives", ["vertes", "kalamata"]);
+    await givenRecipe("Salade", olives.id, olives.variants[1].id);
+    await givenRecipe("Marmite", olives.id);
+
+    expect(
+      await deleteVariant(env.DB, olives.id, olives.variants[0].id),
+    ).toEqual({ ok: true });
+    expect(await variantNames(olives.id)).toEqual(["kalamata"]);
+  });
+
+  it("refuses in the same way when a recipe starts to use it at the same moment", async () => {
+    const olives = await given("Olives", ["vertes"]);
+    const vertes = olives.variants[0].id;
+    const db = racing(() => givenRecipe("Salade", olives.id, vertes));
+
+    expect(await deleteVariant(db, olives.id, vertes)).toMatchObject({
+      ok: false,
+      reason: "used-by-recipes",
+      recipes: [{ name: "Salade" }],
+    });
+  });
+
   it("removes it and closes the gap in the numbering", async () => {
     const olives = await given("Olives", ["vertes", "noires", "kalamata"]);
 

@@ -1,20 +1,26 @@
 ---
 // Private (signed in only): not on the public allowlist in
 // src/lib/server/auth/routes.ts. One product: rename it, manage its variants,
-// or delete it after an in-page confirmation (?supprimer). Zero JS. The
+// or delete it after an in-page confirmation (?supprimer). A product or variant
+// that a recipe uses can't be deleted, and the page names the recipes
+// (spec/SPEC-recipes.md, "Deletion in the catalog"). Zero JS. The
 // list's search (?q=) rides along on every link and post, so "← Inventaire"
 // goes back to the list as it was left.
 import { env } from "cloudflare:workers";
 import Base from "../../layouts/Base.astro";
 import {
   handleProductPost,
+  inUseMessage,
   type FormOutcome,
 } from "../../lib/server/catalog/forms";
 import { getProduct } from "../../lib/server/catalog/products";
+import { isOnList } from "../../lib/server/list/entries";
+import { recipesUsing } from "../../lib/server/recipes/usage";
 import { limitQuery } from "../../lib/search";
 
 const id = Astro.params.id ?? "";
 let invalid: Extract<FormOutcome, { kind: "invalid" }> | null = null;
+let inUse: Extract<FormOutcome, { kind: "in-use" }> | null = null;
 
 if (Astro.request.method === "POST") {
   const outcome = await handleProductPost(
@@ -33,6 +39,10 @@ if (Astro.request.method === "POST") {
     invalid = outcome;
     Astro.response.status = 422;
   }
+  if (outcome.kind === "in-use") {
+    inUse = outcome;
+    Astro.response.status = 409;
+  }
 }
 
 const product = await getProduct(env.DB, id);
@@ -43,7 +53,17 @@ const search = q ? `?${new URLSearchParams({ q })}` : "";
 const backUrl = `/inventaire${search}`;
 const productUrl = `/inventaire/${id}${search}`;
 const confirmUrl = `${productUrl}${search ? "&" : "?"}supprimer`;
-const confirming = Astro.url.searchParams.has("supprimer");
+// A refused deletion shows on the page that has its button.
+const confirming = inUse
+  ? inUse.variantId === undefined
+  : Astro.url.searchParams.has("supprimer");
+const [recipes, onList] =
+  product && confirming
+    ? await Promise.all([
+        inUse?.recipes ?? recipesUsing(env.DB, id),
+        isOnList(env.DB, id),
+      ])
+    : [[], false];
 /** The refusal to show next to this field, if it's the one that failed. */
 const errorFor = (field: string) => (invalid?.field === field ? invalid : null);
 const nameError = errorFor("name");
@@ -66,13 +86,34 @@ function deleteQuestion(name: string, variantCount: number): string {
     ) : confirming ? (
       <>
         <h1>{product.name}</h1>
-        <p>{deleteQuestion(product.name, product.variants.length)}</p>
-        <form method="post" class="confirm">
-          <button type="submit" name="intent" value="delete" class="danger">
-            Supprimer
-          </button>
-          <a href={productUrl}>Annuler</a>
-        </form>
+        {recipes.length > 0 ? (
+          <>
+            <p class="error" role={inUse ? "alert" : undefined}>
+              {inUseMessage(product.name, recipes.length)}
+            </p>
+            <ul class="recipes">
+              {recipes.map(({ name, slug }) => (
+                <li>
+                  <a href={`/recettes/${slug}`}>{name}</a>
+                </li>
+              ))}
+            </ul>
+            <p class="confirm">
+              <a href={productUrl}>Annuler</a>
+            </p>
+          </>
+        ) : (
+          <>
+            <p>{deleteQuestion(product.name, product.variants.length)}</p>
+            {onList && <p>La liste de courses perdra aussi cet article.</p>}
+            <form method="post" class="confirm">
+              <button type="submit" name="intent" value="delete" class="danger">
+                Supprimer
+              </button>
+              <a href={productUrl}>Annuler</a>
+            </form>
+          </>
+        )}
       </>
     ) : (
       <>
@@ -112,6 +153,8 @@ function deleteQuestion(name: string, variantCount: number): string {
             {product.variants.map((variant, index) => {
               const field = `variant-${variant.id}`;
               const error = errorFor(field);
+              const usedBy =
+                inUse?.variantId === variant.id ? inUse.recipes : null;
               return (
                 <li>
                   <form method="post">
@@ -174,6 +217,20 @@ function deleteQuestion(name: string, variantCount: number): string {
                         {error.message}
                       </p>
                     )}
+                    {usedBy && (
+                      <>
+                        <p class="error" role="alert">
+                          {inUseMessage(variant.name, usedBy.length)}
+                        </p>
+                        <ul class="recipes">
+                          {usedBy.map(({ name, slug }) => (
+                            <li>
+                              <a href={`/recettes/${slug}`}>{name}</a>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
                   </form>
                 </li>
               );
@@ -224,6 +281,7 @@ function deleteQuestion(name: string, variantCount: number): string {
   }
 
   .confirm a,
+  .recipes a,
   .delete a {
     display: inline-flex;
     align-items: center;
@@ -249,6 +307,12 @@ function deleteQuestion(name: string, variantCount: number): string {
     padding: 0;
     display: grid;
     gap: calc(var(--space) / 2);
+  }
+
+  .recipes {
+    list-style: none;
+    margin: 0;
+    padding: 0;
   }
 
   /* On a phone, the field takes its own line and the buttons wrap below. */

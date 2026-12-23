@@ -1,6 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { nameKey } from "../../src/lib/normalize";
 import {
   createProduct,
   deleteProduct,
@@ -15,6 +16,7 @@ const NOW = Date.UTC(2026, 11, 2, 12, 0, 0);
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM recipes"),
     env.DB.prepare("DELETE FROM product_variants"),
     env.DB.prepare("DELETE FROM products"),
   ]);
@@ -27,6 +29,25 @@ async function given(name: string) {
   const result = await createProduct(env.DB, name, NOW);
   if (!result.ok) throw new Error(`setup: couldn't create ${name}`);
   return result.product;
+}
+
+/** A recipe with one line that uses the product, and maybe a variant. */
+async function givenRecipe(
+  name: string,
+  productId: string,
+  variantId: string | null = null,
+) {
+  const id = nameKey(name);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO recipes (id, slug, name, name_key, created_at, updated_at)
+       VALUES (?1, ?1, ?2, ?1, ?3, ?3)`,
+    ).bind(id, name, NOW),
+    env.DB.prepare(
+      `INSERT INTO recipe_ingredients (id, recipe_id, position, product_id, variant_id)
+       VALUES (?1, ?1, 0, ?2, ?3)`,
+    ).bind(id, productId, variantId),
+  ]);
 }
 
 async function addVariantRow(
@@ -442,6 +463,33 @@ describe("renameProduct", () => {
 });
 
 describe("deleteProduct", () => {
+  /**
+   * The database, where `action` happens directly before each statement that
+   * contains `sql` runs: another request at the same moment.
+   */
+  function racing(sql: string, action: () => Promise<unknown>): D1Database {
+    return new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "prepare") {
+          return (text: string) => {
+            const statement = target.prepare(text);
+            if (!text.includes(sql)) return statement;
+            return {
+              bind: (...values: unknown[]) => ({
+                run: async () => {
+                  await action();
+                  return statement.bind(...values).run();
+                },
+              }),
+            };
+          };
+        }
+        const value = Reflect.get(target, property);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  }
+
   it("removes the product and its variants", async () => {
     const olives = await given("Olives");
     const sel = await given("Sel");
@@ -462,6 +510,85 @@ describe("deleteProduct", () => {
       ok: false,
       reason: "not-found",
     });
+  });
+
+  it("refuses a product that recipes use, and names them", async () => {
+    const ail = await given("Ail");
+    await givenRecipe("Salade", ail.id);
+    await givenRecipe("Marmite", ail.id);
+
+    expect(await deleteProduct(env.DB, ail.id)).toEqual({
+      ok: false,
+      reason: "used-by-recipes",
+      recipes: [
+        { name: "Marmite", slug: "marmite" },
+        { name: "Salade", slug: "salade" },
+      ],
+    });
+    expect(await getProduct(env.DB, ail.id)).not.toBeNull();
+  });
+
+  it("refuses a product used through a variant, and keeps its variants", async () => {
+    const olives = await given("Olives");
+    await addVariantRow(olives.id, "v1", "vertes", 0);
+    await addVariantRow(olives.id, "v2", "kalamata", 1);
+    await givenRecipe("Salade", olives.id, "v2");
+
+    expect(await deleteProduct(env.DB, olives.id)).toMatchObject({
+      reason: "used-by-recipes",
+      recipes: [{ name: "Salade" }],
+    });
+    expect((await getProduct(env.DB, olives.id))!.variants).toHaveLength(2);
+  });
+
+  it("refuses in the same way when a recipe starts to use it at the same moment", async () => {
+    const ail = await given("Ail");
+    const db = racing("DELETE FROM products", () =>
+      givenRecipe("Salade", ail.id),
+    );
+
+    expect(await deleteProduct(db, ail.id)).toMatchObject({
+      ok: false,
+      reason: "used-by-recipes",
+      recipes: [{ name: "Salade" }],
+    });
+  });
+
+  it("tries again when the recipe goes away at the same moment", async () => {
+    const ail = await given("Ail");
+    await givenRecipe("Salade", ail.id);
+    const db = racing("FROM recipes", () =>
+      env.DB.prepare("DELETE FROM recipes").run(),
+    );
+
+    expect(await deleteProduct(db, ail.id)).toEqual({ ok: true });
+    expect(await getProduct(env.DB, ail.id)).toBeNull();
+  });
+
+  it("fails loudly when the database refuses and no recipe is the reason", async () => {
+    const ail = await given("Ail");
+    let recipes = 0;
+    // Each deletion finds a new recipe, which is gone when it's looked up.
+    const db = racing("FROM products", () =>
+      givenRecipe(`Salade ${++recipes}`, ail.id),
+    );
+    const failing = new Proxy(db, {
+      get(target, property) {
+        const value = Reflect.get(target, property);
+        if (property !== "prepare") return value;
+        return (sql: string) => {
+          if (!sql.includes("FROM recipes")) return value(sql);
+          return {
+            bind: () => env.DB.prepare("SELECT 1 FROM recipes WHERE id = ''"),
+          };
+        };
+      },
+    });
+
+    await expect(deleteProduct(failing, ail.id)).rejects.toThrow(
+      "FOREIGN KEY constraint",
+    );
+    expect(recipes).toBe(2);
   });
 });
 

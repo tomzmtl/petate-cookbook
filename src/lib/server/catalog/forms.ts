@@ -3,6 +3,7 @@
 import { MAX_NAME_LENGTH, type NameProblem } from "../../normalize";
 import { limitQuery } from "../../search";
 import { readForm } from "../form";
+import type { RecipeLink } from "../recipes/usage";
 import { createProduct, deleteProduct, renameProduct } from "./products";
 import {
   addVariant,
@@ -22,6 +23,12 @@ export type FormOutcome =
       /** The product the name duplicates, to link to. */
       existing?: { id: string; name: string };
     }
+  | {
+      /** Not deleted: these recipes use the product, or this variant of it. */
+      kind: "in-use";
+      variantId?: string;
+      recipes: RecipeLink[];
+    }
   | { kind: "status"; status: 400 | 404 | 413 };
 
 export type NameRefusal =
@@ -38,12 +45,19 @@ export function refusalMessage(refusal: NameRefusal): string {
     : `Le nom dépasse ${MAX_NAME_LENGTH} caractères.`;
 }
 
+/** Why a product or variant can't be deleted, in French. */
+export function inUseMessage(name: string, recipeCount: number): string {
+  const recipes =
+    recipeCount === 1 ? "une recette l’utilise" : "des recettes l’utilisent";
+  return `Impossible de supprimer « ${name} » : ${recipes}.`;
+}
+
 /** The list page's posts: only "create". */
 export async function handleInventoryPost(
   request: Request,
   db: D1Database,
   now: number,
-): Promise<FormOutcome> {
+): Promise<Exclude<FormOutcome, { kind: "in-use" }>> {
   const form = await readForm(request);
   if ("status" in form) return { kind: "status", status: form.status };
 
@@ -62,7 +76,8 @@ export async function handleInventoryPost(
  * "delete-variant", "variant-up" and "variant-down" (fields `variant-id`,
  * `variant-name`). All go back with the list's search (?q=) kept, so the
  * list looks as it was left. A variant that's gone meanwhile (another tab)
- * is ignored: the page just reloads.
+ * is ignored: the page just reloads. A deletion that a recipe prevents gives
+ * "in-use".
  */
 export async function handleProductPost(
   request: Request,
@@ -91,7 +106,10 @@ export async function handleProductPost(
     }
     case "delete": {
       // Already gone (a double-tap, another tab) is what was asked for.
-      await deleteProduct(db, id);
+      const result = await deleteProduct(db, id);
+      if (!result.ok && result.reason === "used-by-recipes") {
+        return { kind: "in-use", recipes: result.recipes };
+      }
       return { kind: "redirect", location: withSearch("/inventaire") };
     }
     case "add-variant": {
@@ -108,7 +126,10 @@ export async function handleProductPost(
       return invalidName(result, value, { field: `variant-${variantId}` });
     }
     case "delete-variant": {
-      await deleteVariant(db, id, variantId);
+      const result = await deleteVariant(db, id, variantId);
+      if (!result.ok && result.reason === "used-by-recipes") {
+        return { kind: "in-use", variantId, recipes: result.recipes };
+      }
       return backToProduct;
     }
     case "variant-up":
@@ -127,7 +148,7 @@ function invalidName(
   result: NameRefusal,
   value: string,
   options: { field?: string; linkExisting?: boolean },
-): FormOutcome {
+): Extract<FormOutcome, { kind: "invalid" }> {
   return {
     kind: "invalid",
     ...(options.field && { field: options.field }),

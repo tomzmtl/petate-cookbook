@@ -10,6 +10,11 @@ import {
   validateName,
 } from "../../normalize";
 import { isUniqueViolation } from "../db/errors";
+import {
+  deleteUnlessUsed,
+  recipesUsing,
+  type UsedByRecipes,
+} from "../recipes/usage";
 import { VARIANT_ORDER } from "./positions";
 import type { Variant } from "./products";
 
@@ -119,13 +124,14 @@ export async function renameVariant(
 /**
  * Deletes a variant and closes the gap it leaves in the numbering. Safe to
  * run twice at once (a double-tap): the renumbering doesn't depend on what
- * was read before the batch.
+ * was read before the batch. Refused while a recipe uses the variant, and
+ * then the batch leaves the numbering as it was too.
  */
 export async function deleteVariant(
   db: D1Database,
   productId: string,
   variantId: string,
-): Promise<{ ok: true } | NotFound> {
+): Promise<{ ok: true } | NotFound | UsedByRecipes> {
   const row = await db
     .prepare(
       "SELECT position FROM product_variants WHERE id = ? AND product_id = ?",
@@ -133,13 +139,20 @@ export async function deleteVariant(
     .bind(variantId, productId)
     .first<{ position: number }>();
   if (!row) return { ok: false, reason: "not-found" };
-  await db.batch([
-    db
-      .prepare("DELETE FROM product_variants WHERE id = ? AND product_id = ?")
-      .bind(variantId, productId),
-    renumber(db, productId),
-  ]);
-  return { ok: true };
+  return deleteUnlessUsed(
+    async () => {
+      await db.batch([
+        db
+          .prepare(
+            "DELETE FROM product_variants WHERE id = ? AND product_id = ?",
+          )
+          .bind(variantId, productId),
+        renumber(db, productId),
+      ]);
+      return { ok: true };
+    },
+    () => recipesUsing(db, productId, variantId),
+  );
 }
 
 /**

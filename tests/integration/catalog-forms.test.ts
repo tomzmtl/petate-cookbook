@@ -1,9 +1,11 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { nameKey } from "../../src/lib/normalize";
 import {
   handleInventoryPost,
   handleProductPost,
+  inUseMessage,
 } from "../../src/lib/server/catalog/forms";
 import {
   createProduct,
@@ -18,10 +20,30 @@ const FORM = { "Content-Type": "application/x-www-form-urlencoded" };
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM recipes"),
     env.DB.prepare("DELETE FROM product_variants"),
     env.DB.prepare("DELETE FROM products"),
   ]);
 });
+
+/** A recipe with one line that uses the product, and maybe a variant. */
+async function givenRecipe(
+  name: string,
+  productId: string,
+  variantId: string | null = null,
+) {
+  const id = nameKey(name);
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO recipes (id, slug, name, name_key, created_at, updated_at)
+       VALUES (?1, ?1, ?2, ?1, ?3, ?3)`,
+    ).bind(id, name, NOW),
+    env.DB.prepare(
+      `INSERT INTO recipe_ingredients (id, recipe_id, position, product_id, variant_id)
+       VALUES (?1, ?1, 0, ?2, ?3)`,
+    ).bind(id, productId, variantId),
+  ]);
+}
 
 function post(
   fields: Record<string, string>,
@@ -274,6 +296,24 @@ describe("handleProductPost", () => {
     expect(await getProduct(env.DB, product.id)).toBeNull();
   });
 
+  it("says which recipes use a product that it can't delete", async () => {
+    const ail = await given("Ail");
+    await givenRecipe("Salade", ail.id);
+
+    const outcome = await handleProductPost(
+      postTo(ail.id, { intent: "delete" }),
+      env.DB,
+      ail.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "in-use",
+      recipes: [{ name: "Salade", slug: "salade" }],
+    });
+    expect(await getProduct(env.DB, ail.id)).not.toBeNull();
+  });
+
   it("goes back to the plain list when there was no search", async () => {
     const product = await given("Lait");
 
@@ -458,6 +498,26 @@ describe("handleProductPost: variants", () => {
     expect(await variantNames(olives.id)).toEqual(["noires"]);
   });
 
+  it("says which recipes use a variant that it can't delete", async () => {
+    const olives = await given("Olives", ["vertes", "noires"]);
+    const noires = olives.variants[1].id;
+    await givenRecipe("Salade", olives.id, noires);
+
+    const outcome = await handleProductPost(
+      postTo(olives.id, { intent: "delete-variant", "variant-id": noires }),
+      env.DB,
+      olives.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "in-use",
+      variantId: noires,
+      recipes: [{ name: "Salade", slug: "salade" }],
+    });
+    expect(await variantNames(olives.id)).toEqual(["vertes", "noires"]);
+  });
+
   it.each([
     ["variant-up", ["kalamata", "vertes"]],
     ["variant-down", ["kalamata", "vertes"]],
@@ -502,4 +562,13 @@ describe("handleProductPost: variants", () => {
       });
     },
   );
+});
+
+describe("inUseMessage", () => {
+  it.each([
+    [1, "Impossible de supprimer « Ail » : une recette l’utilise."],
+    [2, "Impossible de supprimer « Ail » : des recettes l’utilisent."],
+  ])("for %i", (count, message) => {
+    expect(inUseMessage("Ail", count)).toBe(message);
+  });
 });

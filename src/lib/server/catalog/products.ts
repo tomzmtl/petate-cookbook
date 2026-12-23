@@ -6,6 +6,11 @@ import {
   validateName,
 } from "../../normalize";
 import { isUniqueViolation } from "../db/errors";
+import {
+  deleteUnlessUsed,
+  recipesUsing,
+  type UsedByRecipes,
+} from "../recipes/usage";
 import { keyBetween, VARIANT_ORDER } from "./positions";
 
 export interface Variant {
@@ -189,18 +194,26 @@ export async function renameProduct(
   }
 }
 
-/** Deletes a product; its variants go with it (ON DELETE CASCADE). */
+/**
+ * Deletes a product; its variants go with it (ON DELETE CASCADE). Refused
+ * while a recipe uses the product or one of its variants.
+ */
 export async function deleteProduct(
   db: D1Database,
   id: string,
-): Promise<{ ok: true } | { ok: false; reason: "not-found" }> {
-  const result = await db
-    .prepare("DELETE FROM products WHERE id = ?")
-    .bind(id)
-    .run();
-  return result.meta.changes === 0
-    ? { ok: false, reason: "not-found" }
-    : { ok: true };
+): Promise<{ ok: true } | { ok: false; reason: "not-found" } | UsedByRecipes> {
+  return deleteUnlessUsed(
+    async () => {
+      const result = await db
+        .prepare("DELETE FROM products WHERE id = ?")
+        .bind(id)
+        .run();
+      return result.meta.changes === 0
+        ? { ok: false, reason: "not-found" }
+        : { ok: true };
+    },
+    () => recipesUsing(db, id),
+  );
 }
 
 /**
