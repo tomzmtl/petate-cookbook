@@ -10,6 +10,7 @@ import {
   changeStep,
   checkOnLeave,
   choose,
+  chooseInMenu,
   chooseVariant,
   creationErrorOf,
   fingerprint,
@@ -1096,5 +1097,28 @@ describe("variantMenu", () => {
     });
     const none = chooseVariant(gone, key, null);
     expect(variantMenu(none.rows[0], left)).toBeNull();
+  });
+});
+
+describe("chooseInMenu", () => {
+  const start = withLines(linkedLine);
+  const key = keyOf(start);
+  const gone = markGone(start, "variant", "v-vertes");
+  const without = (...variants: CatalogProduct["variants"]) => [
+    creme,
+    { ...olives, variants },
+  ];
+
+  it("gives the focus to the ingredient when the menu goes away", () => {
+    const left = chooseInMenu(gone, key, null, without());
+    expect(left.focus).toEqual({ id: `${key}-item` });
+    expect(left.rows).toEqual(chooseVariant(gone, key, null).rows);
+  });
+
+  it("leaves the focus in a menu that stays", () => {
+    const [vertes, noires] = olives.variants;
+    expect(chooseInMenu(gone, key, null, without(noires)).focus).toBeNull();
+    expect(chooseInMenu(start, key, null, without(vertes)).focus).toBeNull();
+    expect(chooseInMenu(start, key, noires, catalog).focus).toBeNull();
   });
 });

@@ -326,6 +326,22 @@ export function variantMenu(
   return variants.length > 0 || missing ? { variants, missing } : null;
 }
 
+/**
+ * chooseVariant, by the owner. If the menu then goes away (the only variant was
+ * deleted), the focus would go with it: the ingredient gets it.
+ */
+export function chooseInMenu(
+  form: Form,
+  key: string,
+  variant: { id: string; name: string } | null,
+  catalog: CatalogProduct[],
+): Form {
+  const chosen = chooseVariant(form, key, variant);
+  const row = chosen.rows.find((one) => one.key === key);
+  if (!row || variantMenu(row, catalog)) return chosen;
+  return { ...chosen, focus: { id: fieldId(key, "item") } };
+}
+
 function withName(row: Row, name: string): Row {
   return { ...row, text: name, edited: false, creationError: null };
 }

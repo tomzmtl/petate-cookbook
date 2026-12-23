@@ -10,7 +10,7 @@ import {
   addRow,
   changeRow,
   checkOnLeave,
-  chooseVariant,
+  chooseInMenu,
   fieldId,
   type Form,
   isFreeLabel,
@@ -95,7 +95,7 @@ export default function IngredientRow(props: Props) {
           onChange={(event) => {
             const { value } = event.target;
             const variant = menu.variants.find(({ id }) => id === value);
-            edit((form) => chooseVariant(form, key, variant ?? null));
+            edit((form) => chooseInMenu(form, key, variant ?? null, catalog));
           }}
         >
           <option value="">aucune</option>
