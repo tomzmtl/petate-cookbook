@@ -287,6 +287,12 @@ html {
   background: #fff;
 }
 
+/* More place above the field than below it (visible.ts). */
+.recipe-editor .choices.up {
+  top: auto;
+  bottom: calc(100% + 0.25rem);
+}
+
 .recipe-editor .choice {
   box-sizing: border-box;
   max-width: 100%;

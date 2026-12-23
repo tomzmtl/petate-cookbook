@@ -2,7 +2,13 @@
 // row"): a combobox that searches the catalog the page came with. Nothing is
 // selected at first, so Enter never links a product that the owner didn't
 // select, except by its exact name.
-import { type KeyboardEvent, useEffect, useState } from "react";
+import {
+  type KeyboardEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   changeRow,
   checkOnLeave,
@@ -21,6 +27,7 @@ import {
 } from "../../lib/recipes/item-choices";
 import type { CatalogProduct } from "../../lib/recipes/types";
 import { type Edit, isComposing } from "./useRecipeEditor";
+import { placeList } from "./visible";
 
 interface Props {
   row: Row;
@@ -54,6 +61,13 @@ export default function ItemField(props: Props) {
     if (!selectedId) return;
     document.getElementById(selectedId)?.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
+
+  // Only when it opens: the list stays on its side while the owner types.
+  const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (expanded) placeList(field.current!, list.current!);
+  }, [expanded]);
 
   function show(visible: boolean) {
     setOpen(visible);
@@ -102,6 +116,7 @@ export default function ItemField(props: Props) {
   return (
     <div className="item">
       <input
+        ref={field}
         id={id}
         type="text"
         role="combobox"
@@ -132,6 +147,7 @@ export default function ItemField(props: Props) {
       />
       {expanded && (
         <div
+          ref={list}
           className="choices"
           id={`${id}-list`}
           role="listbox"

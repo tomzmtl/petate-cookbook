@@ -8,6 +8,8 @@ interface Box {
   bottom: number;
 }
 
+/** Between the field and its list, and between the list and what limits it. */
+const GAP = 4;
 /** Between the field with the focus and the bar. */
 const ROOM = 16;
 
@@ -21,6 +23,21 @@ export function coveredByGrowth(
   grown: number,
 ): boolean {
   return grown > 0 && field.bottom > barTop && field.top < barTop + grown;
+}
+
+/**
+ * Where the results of the search open, and their largest height: below the
+ * field if the full list has the place there, or on the side with more place.
+ */
+export function listPlace(
+  field: Box,
+  barTop: number,
+  fullHeight: number,
+): { up: boolean; height: number } {
+  const below = barTop - field.bottom - 2 * GAP;
+  const above = field.top - 2 * GAP;
+  const up = below < fullHeight && above > below;
+  return { up, height: Math.min(fullHeight, up ? above : below) };
 }
 
 /**
@@ -66,4 +83,18 @@ export function useFieldsAboveBar(ref: RefObject<HTMLElement | null>) {
       style.scrollPaddingBottom = "";
     };
   }, [ref]);
+}
+
+/** Puts the list where it is visible. It has the full height of the CSS. */
+export function placeList(field: HTMLElement, list: HTMLElement) {
+  // If the owner scrolled the field away and types again.
+  field.scrollIntoView({ block: "nearest" });
+  const bar = document.querySelector(".recipe-editor .actions")!;
+  const { up, height } = listPlace(
+    field.getBoundingClientRect(),
+    bar.getBoundingClientRect().top,
+    parseFloat(getComputedStyle(list).maxHeight),
+  );
+  list.classList.toggle("up", up);
+  list.style.maxHeight = `${height}px`;
 }
