@@ -1,0 +1,64 @@
+---
+// The top of a page, before <main> (docs/design-system.md, "Page top" and
+// "Navigation"): the navigation for the signed-in owner, a way back, and the
+// actions of the page, which come from the slot.
+//
+// The public pages render it too, and must have no trace of the navigation. So
+// its CSS is not a style sheet of the page: it is inline, only for the owner.
+// The <style> comes before the <div>, because `.page-top + main` needs the two
+// next to each other. These comments stay on the server.
+import { back as backIcon, book, box, list } from "../lib/icons";
+import navigation from "../styles/navigation.css?inline";
+import Icon from "./Icon.astro";
+
+interface Props {
+  /** The place that the page is, or that it belongs to. */
+  current: "recettes" | "liste" | "inventaire";
+  /** The page is the place itself. */
+  exact?: boolean;
+  signedIn: boolean;
+  back?: { href: string; text: string };
+  /** The navigation is at the top at each width: for the editor. */
+  top?: boolean;
+}
+
+const { current, exact = false, signedIn, back, top = false } = Astro.props;
+const places = [
+  { id: "recettes", href: "/", text: "Recettes", icon: book },
+  { id: "liste", href: "/liste", text: "Liste", icon: list },
+  { id: "inventaire", href: "/inventaire", text: "Inventaire", icon: box },
+];
+const actions = (await Astro.slots.render("default"))?.trim();
+---
+
+{signedIn && <style is:inline set:html={navigation} />}
+{/* The rules for the phone put the bar at the bottom. No selector on <html>
+    can see the class below, so this gives the two edges back. */}
+{signedIn && top && (
+  <style
+    is:inline
+    set:html={":root{--edge-top:var(--bar-top);--edge-bottom:0px}"}
+  />
+)}
+<div class:list={["page-top", { top }]}>
+  {signedIn && (
+    <nav aria-label="Navigation">
+      {places.map(({ id, href, text, icon }) => (
+        <a
+          href={href}
+          aria-current={id === current ? (exact ? "page" : "true") : undefined}
+        >
+          <Icon shape={icon} />
+          {text}
+        </a>
+      ))}
+    </nav>
+  )}
+  {back && (
+    <a class="back" href={back.href}>
+      <Icon shape={backIcon} />
+      {back.text}
+    </a>
+  )}
+  {actions && <div class="tools" set:html={actions} />}
+</div>

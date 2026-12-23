@@ -7,19 +7,6 @@
   max-width: 40rem;
 }
 
-.recipe nav {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: calc(var(--space) * 1.5);
-}
-
-.recipe nav a {
-  display: inline-flex;
-  align-items: center;
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-}
-
 .recipe header {
   display: flex;
   flex-wrap: wrap;
@@ -148,7 +135,7 @@
 /* In view also when the list is longer than the screen. */
 .recipe .error {
   position: sticky;
-  bottom: 0;
+  bottom: var(--edge-bottom);
   padding-block: calc(var(--space) / 2);
   background: var(--color-bg);
 }
@@ -202,10 +189,10 @@
 
   .recipe .both .ingredients {
     position: sticky;
-    top: 0;
+    top: var(--edge-top);
     align-self: start;
     box-sizing: border-box;
-    max-height: 100vh;
+    max-height: calc(100vh - var(--edge-top));
     overflow-y: auto;
     /* Room for the scroll bar. */
     padding-inline-end: var(--space);
@@ -220,7 +207,8 @@
   }
 
   /* Below the title here: the bottom of this column is under the edge of the
-     screen until the page scrolls. */
+     screen until the page scrolls. The column scrolls by itself, so this
+     sticks to the column and not to the window. */
   .recipe .both .error {
     order: 1;
     top: 0;

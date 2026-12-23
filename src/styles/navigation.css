@@ -1,0 +1,128 @@
+/* The navigation (docs/design-system.md), and what it changes at the top of a
+   page. Only PageTop.astro reads this file, and writes it inline for the
+   signed-in owner: no public page has a trace of it. */
+
+/* ---- At the top: from 700 px, and at each width with `.top` ---- */
+
+:root {
+  --bar-top: calc(var(--target) + var(--space-4) + var(--safe-top));
+  --edge-top: var(--bar-top);
+}
+
+.page-top {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  box-sizing: border-box;
+  height: var(--bar-top);
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-card);
+}
+
+.page-top > .tools > * {
+  margin-top: 0;
+}
+
+/* The navigation has the same link. */
+.page-top > .back {
+  display: none;
+}
+
+.page-top nav {
+  display: flex;
+  align-self: stretch;
+  gap: var(--space-1);
+}
+
+.page-top nav a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-3);
+  border-block: 3px solid transparent;
+  color: var(--color-muted);
+  text-decoration: none;
+  white-space: nowrap;
+  /* Inside, or the edge of the window cuts the ring. */
+  outline-offset: -3px;
+}
+
+.page-top nav a[aria-current] {
+  border-bottom-color: var(--color-pen);
+  font-weight: 700;
+  color: var(--color-pen);
+}
+
+.page-top nav .icon {
+  display: none;
+}
+
+/* ---- At the bottom: the phone ---- */
+
+@media (max-width: 699.98px) {
+  :root {
+    --edge-top: 0px;
+    --edge-bottom: calc(var(--target) + var(--space-4) + var(--safe-bottom));
+  }
+
+  .page-top:not(.top) {
+    position: static;
+    height: auto;
+    border: none;
+    background: none;
+  }
+
+  .page-top:not(.top) > .tools > * {
+    margin-top: var(--space-4);
+  }
+
+  .page-top:not(.top) > .back {
+    display: inline-flex;
+  }
+
+  .page-top:not(.top) nav {
+    position: fixed;
+    z-index: 3;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    box-sizing: border-box;
+    height: var(--edge-bottom);
+    padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
+    border-top: 1px solid var(--color-line);
+    background: var(--color-card);
+  }
+
+  .page-top:not(.top) nav a {
+    flex: 1;
+    flex-direction: column;
+    padding: 0;
+    font-size: var(--size-small);
+  }
+
+  .page-top:not(.top) nav a[aria-current] {
+    border-top-color: var(--color-pen);
+    border-bottom-color: transparent;
+  }
+
+  .page-top:not(.top) nav .icon {
+    display: block;
+  }
+
+  /* The bar does not cover the end of the page. */
+  .page-top:not(.top) + main {
+    padding-bottom: calc(var(--edge-bottom) + var(--space-4));
+  }
+}
+
+/* ---- Not in the read mode, and not on paper ---- */
+
+html.reading .page-top nav {
+  display: none;
+}
+
+@media print {
+  .page-top nav {
+    display: none;
+  }
+}

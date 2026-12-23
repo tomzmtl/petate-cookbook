@@ -5,6 +5,7 @@
 // plain HTML, and src/scripts/shopping-list.tsx hydrates it from the JSON
 // block below, so the page has no inline script and the CSP stays as it is.
 import { env } from "cloudflare:workers";
+import PageTop from "../components/PageTop.astro";
 import Base from "../layouts/Base.astro";
 import ShoppingList, { type ShoppingListProps } from "../islands/ShoppingList";
 import { writeDataBlock } from "../lib/list/data-block";
@@ -23,6 +24,7 @@ const props: ShoppingListProps = await listState(env.DB);
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Apisserie" />
   </Fragment>
+  <PageTop current="liste" exact signedIn />
   <main>
     <h1>Liste de courses</h1>
     <div id="liste-root">
@@ -33,15 +35,6 @@ const props: ShoppingListProps = await listState(env.DB);
       id="liste-data"
       set:html={writeDataBlock(props)}
     ></script>
-    <p>
-      <a href="/inventaire">Inventaire</a>
-    </p>
-    <p>
-      <a href="/">Recettes</a>
-    </p>
-    <form method="post" action="/deconnexion">
-      <button type="submit">Se déconnecter</button>
-    </form>
   </main>
 </Base>
 

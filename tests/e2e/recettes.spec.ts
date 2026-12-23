@@ -198,7 +198,7 @@ test.describe("une recette", () => {
     );
     await expect(steps(page).locator("b")).toHaveCount(0);
 
-    await page.getByRole("link", { name: "← Recettes" }).click();
+    await page.getByRole("link", { name: "Recettes" }).click();
     await expect(page).toHaveURL("/");
     expectNoErrors();
   });
@@ -244,7 +244,7 @@ test.describe("une recette", () => {
     await expect(
       page.getByRole("heading", { name: "Recette introuvable" }),
     ).toBeVisible();
-    await page.getByRole("link", { name: "← Recettes" }).click();
+    await page.getByRole("link", { name: "Recettes" }).click();
     await expect(page).toHaveURL("/");
     expectNoErrors();
   });
@@ -365,7 +365,7 @@ test.describe("×2", () => {
     await expect(lines(page)).toHaveText(TWICE);
 
     // From the list.
-    await page.getByRole("link", { name: "← Recettes" }).click();
+    await page.getByRole("link", { name: "Recettes" }).click();
     await page
       .getByRole("link", { name: "Marmite fictive du dimanche" })
       .click();
@@ -402,7 +402,7 @@ test.describe("×2", () => {
       await page.goto(MARMITE);
       await double(page).click();
       await page
-        .getByRole("link", { name: signedIn ? "Liste" : "← Recettes" })
+        .getByRole("link", { name: signedIn ? "Liste" : "Recettes" })
         .click();
       await expect(page).toHaveURL(signedIn ? "/liste" : "/");
 

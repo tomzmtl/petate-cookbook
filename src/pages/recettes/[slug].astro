@@ -6,6 +6,7 @@
 // as one that doesn't exist. This page writes only what is in the view.
 import { env } from "cloudflare:workers";
 import MouseOnly from "../../components/MouseOnly.astro";
+import PageTop from "../../components/PageTop.astro";
 import Base from "../../layouts/Base.astro";
 import { listEntries } from "../../lib/server/list/entries";
 import { controlName, controlText } from "../../lib/recipes/control";
@@ -28,21 +29,22 @@ const hasSteps = view !== null && view.steps.length > 0;
 ---
 
 <Base title={view ? view.name : "Recette introuvable"}>
+  <PageTop
+    current="recettes"
+    signedIn={signedIn}
+    back={{ href: "/", text: "Recettes" }}
+  >
+    {view && signedIn && (
+      <>
+        <MouseOnly />
+        <a class="button mouse-only" href={`/editeur/${view.recipeId}`}>
+          Modifier
+        </a>
+      </>
+    )}
+  </PageTop>
   {view ? (
     <main class="recipe">
-      <nav>
-        <a href="/">← Recettes</a>
-        {signedIn && (
-          <>
-            <a href="/liste">Liste</a>
-            <a href="/inventaire">Inventaire</a>
-            <MouseOnly />
-            <a class="mouse-only" href={`/editeur/${view.recipeId}`}>
-              Modifier
-            </a>
-          </>
-        )}
-      </nav>
       <header>
         <h1>{view.name}</h1>
         {view.draft && <span class="mark">Brouillon</span>}
@@ -139,9 +141,6 @@ const hasSteps = view !== null && view.steps.length > 0;
     </main>
   ) : (
     <main class="recipe">
-      <nav>
-        <a href="/">← Recettes</a>
-      </nav>
       <h1>Recette introuvable</h1>
     </main>
   )}

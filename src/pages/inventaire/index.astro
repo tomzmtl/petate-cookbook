@@ -6,6 +6,7 @@
 // get `hidden`; src/scripts/catalog-filter.ts re-applies the same rules on
 // each keystroke, and without JavaScript, Enter still searches.
 import { env } from "cloudflare:workers";
+import PageTop from "../../components/PageTop.astro";
 import Base from "../../layouts/Base.astro";
 import {
   handleInventoryPost,
@@ -60,11 +61,8 @@ const offerCreate = canCreate(
 ---
 
 <Base title="Inventaire">
+  <PageTop current="inventaire" exact signedIn />
   <main>
-    <p class="links">
-      <a href="/liste">← Liste</a>
-      <a href="/">Recettes</a>
-    </p>
     <h1>Inventaire</h1>
 
     <form method="get" class="find">
@@ -134,6 +132,12 @@ const offerCreate = canCreate(
     <p class="empty no-match" hidden={!noMatch}>
       Aucun produit ne correspond à « {cleanName(query)} ».
     </p>
+
+    <form method="post" action="/deconnexion" class="sign-out">
+      <button type="submit" class="quiet">
+        Se déconnecter
+      </button>
+    </form>
   </main>
 </Base>
 
@@ -146,9 +150,9 @@ const offerCreate = canCreate(
     max-width: 40rem;
   }
 
-  .links {
-    display: flex;
-    gap: calc(var(--space) * 1.5);
+  .sign-out {
+    justify-items: start;
+    margin-top: var(--space-5);
   }
 
   /* A long « Créer » label goes to its own line rather than squeezing

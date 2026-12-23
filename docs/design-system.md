@@ -15,6 +15,7 @@ The source for how the site looks and behaves. The code reads its values from `s
 | `src/styles/global.css` | The page, and the components that a public page uses. On each page |
 | `src/styles/owner.css` | The components that only the owner sees. Only on private pages |
 | `src/styles/mark.css` | The component "Mark" alone. `owner.css` imports it |
+| `src/styles/navigation.css` | The navigation. Only `PageTop.astro` reads it, and writes it inline for the owner |
 | `src/lib/icons.ts`, `src/components/Icon.astro`, `src/islands/Icon.tsx` | The icons |
 
 ## Direction
@@ -179,7 +180,35 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 
 **Drag handle**, `.handle`. A button with the icon of a grip, 44 px wide, at the end or at the start of a row. A drag starts only there. It has an accessible name, and the keyboard moves the row. The row that you drag has `--shadow-drag`.
 
-**Navigation**. The three places "Recettes", "Liste" and "Inventaire", always in this order. A bar at the bottom of the window below 700 px, with an icon and a text for each place, and at the top from 700 px. It stays in view while the page scrolls, and sets `--edge-top` or `--edge-bottom`. The current place has `aria-current` and does not depend on colour alone. It is not in the code yet: the commit that adds it completes this text.
+### Page top (`src/components/PageTop.astro`)
+
+The top of a page, before `<main>`. It takes the safe area at the top, and has no other height when it shows no control. Its props:
+
+- `current` and `exact`: the place that the page belongs to, and if the page is the place itself.
+- `signedIn`: only then it has the navigation. For the public, it writes no trace of it.
+- `back`: the address and the text of a way back.
+- `top`: the navigation is at the top at each width. For the editor, whose actions have the bottom of the window.
+- The slot: the actions of the page, at the right end. They are buttons.
+
+`/` for a visitor and `/connexion` have no page top: `main` then takes the safe area at the top.
+
+**Way back**, `.back`, in `global.css`. A link with an icon and the name of the place, with the card colour and `--shadow-card`, because it is on the tablecloth. For the owner, the one of a page top does not show from 700 px: the navigation has the same link. A product has its way back in `<main>` at each width, because only this link keeps the search.
+
+**Navigation**, `src/styles/navigation.css`. The three places "Recettes", "Liste" and "Inventaire", always in this order, in `<nav aria-label="Navigation">`.
+
+- Below 700 px: a bar at the bottom of the window, with an icon and a text for each place. It sets `--edge-bottom`, and `main` has that much space more at its end.
+- From 700 px, and at each width with `top`: the page top is a bar with the card colour that sticks to the top of the window. The navigation is at its left, and the actions of the page are at its right. It sets `--edge-top`.
+- The current place is bold, in the pen colour, and has a line. It has `aria-current="page"` on the place itself, and `aria-current="true"` on a page that belongs to it. The other places are muted.
+- The focus ring is inside the link, or the edge of the window cuts it.
+- It does not show in the read mode, and does not print.
+
+Each side of the safe areas has one element that takes it:
+
+| Side | With a page top | Without it |
+| --- | --- | --- |
+| Top | `.page-top` | `main` |
+| Left and right | `.page-top`, `main`, and `nav` when it is at the bottom, each for its own content | `main` |
+| Bottom | `nav` when it is at the bottom, else `main` | `main` |
 
 ### Icons
 

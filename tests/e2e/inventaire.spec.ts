@@ -485,7 +485,10 @@ test.describe("product page", () => {
     await page.getByLabel("Rechercher ou ajouter").pressSequentially("levure");
     await page.getByRole("link", { name: "Levure chimique" }).click();
 
-    await page.getByRole("link", { name: "← Inventaire" }).click();
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Inventaire" })
+      .click();
 
     await expect(page).toHaveURL("/inventaire?q=levure");
     await expect(page.getByLabel("Rechercher ou ajouter")).toHaveValue(
@@ -617,7 +620,10 @@ test.describe("inventaire live filter, rough use", () => {
     }
     await field.pressSequentially("sucre gl");
     await page.getByRole("link", { name: "Sucre glace" }).click();
-    await page.getByRole("link", { name: "← Inventaire" }).click();
+    await page
+      .getByRole("main")
+      .getByRole("link", { name: "Inventaire" })
+      .click();
 
     await expect(page).toHaveURL("/inventaire?q=sucre+gl");
     expect(errors).toEqual([]);

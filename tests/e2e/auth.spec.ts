@@ -54,6 +54,7 @@ test.describe("connexion", () => {
     const liste = await page.request.get("/liste", { maxRedirects: 0 });
     expect(liste.headers()["cache-control"]).toBe("private, no-store");
 
+    await page.goto("/inventaire");
     await page.getByRole("button", { name: "Se déconnecter" }).click();
     await expect(page).toHaveURL("/");
 

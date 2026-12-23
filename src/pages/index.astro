@@ -5,6 +5,7 @@
 // not even in a class name or a comment. Zero JS.
 import { env } from "cloudflare:workers";
 import MouseOnly from "../components/MouseOnly.astro";
+import PageTop from "../components/PageTop.astro";
 import Base from "../layouts/Base.astro";
 import { listRecipes } from "../lib/server/recipes/recipes";
 
@@ -13,17 +14,15 @@ const recipes = await listRecipes(env.DB, { drafts: signedIn });
 ---
 
 <Base title="Les recettes de Petate">
+  {signedIn && (
+    <PageTop current="recettes" exact signedIn>
+      <MouseOnly />
+      <a class="button mouse-only" href="/editeur">
+        Nouvelle recette
+      </a>
+    </PageTop>
+  )}
   <main>
-    {signedIn && (
-      <nav>
-        <a href="/liste">Liste</a>
-        <a href="/inventaire">Inventaire</a>
-        <MouseOnly />
-        <a class="mouse-only" href="/editeur">
-          Nouvelle recette
-        </a>
-      </nav>
-    )}
     <h1>Les recettes de Petate</h1>
 
     {recipes.length === 0 ? (
@@ -55,17 +54,11 @@ const recipes = await listRecipes(env.DB, { drafts: signedIn });
   }
 
   /* Each link is a large touch target, as the buttons are. */
-  a {
+  main a {
     display: inline-flex;
     align-items: center;
     min-width: 2.75rem;
     min-height: 2.75rem;
-  }
-
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    column-gap: calc(var(--space) * 1.5);
   }
 
   .recipes {

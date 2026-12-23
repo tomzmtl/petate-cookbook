@@ -59,6 +59,48 @@ main {
   padding-left: max(var(--space-4), var(--safe-left));
 }
 
+/* ---- Page top ---- */
+
+/* The way back at the left, the actions of the page at the right. It takes the
+   safe area at the top, and has no other height when it shows no control: the
+   space above a control is a margin of that control. */
+.page-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-top: var(--safe-top);
+  padding-right: max(var(--space-4), var(--safe-right));
+  padding-left: max(var(--space-4), var(--safe-left));
+}
+
+.page-top > .back,
+.page-top > .tools > * {
+  margin-top: var(--space-4);
+}
+
+.page-top > .tools {
+  display: flex;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+
+.page-top + main {
+  padding-top: var(--space-4);
+}
+
+/* A control on the tablecloth. */
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--target);
+  padding-inline: var(--space-2) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+  text-decoration: none;
+}
+
 h1,
 h2 {
   margin: 0 0 var(--space-4);

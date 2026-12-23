@@ -4,10 +4,13 @@
 // or delete it after an in-page confirmation (?supprimer). A product or variant
 // that a recipe uses can't be deleted, and the page names the recipes
 // (spec/SPEC-recipes.md, "Deletion in the catalog"). Zero JS. The
-// list's search (?q=) rides along on every link and post, so "← Inventaire"
-// goes back to the list as it was left.
+// list's search (?q=) rides along on every link and post, so the way back,
+// "Inventaire", goes back to the list as it was left.
 import { env } from "cloudflare:workers";
+import Icon from "../../components/Icon.astro";
+import PageTop from "../../components/PageTop.astro";
 import Base from "../../layouts/Base.astro";
+import { back } from "../../lib/icons";
 import {
   handleProductPost,
   inUseMessage,
@@ -78,10 +81,13 @@ function deleteQuestion(name: string, variantCount: number): string {
 ---
 
 <Base title={product ? `${product.name} · Inventaire` : "Produit introuvable"}>
+  <PageTop current="inventaire" signedIn />
   <main>
-    <p>
-      <a href={backUrl}>← Inventaire</a>
-    </p>
+    {/* Here at each width: the navigation does not keep the search. */}
+    <a class="back" href={backUrl}>
+      <Icon shape={back} />
+      Inventaire
+    </a>
     {!product ? (
       <p>Produit introuvable.</p>
     ) : confirming ? (
@@ -273,6 +279,10 @@ function deleteQuestion(name: string, variantCount: number): string {
 <style>
   main {
     max-width: 40rem;
+  }
+
+  .back {
+    margin-bottom: var(--space-4);
   }
 
   .confirm {
