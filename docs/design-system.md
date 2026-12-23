@@ -17,6 +17,7 @@ The source for how the site looks and behaves. The code reads its values from `s
 | `src/styles/mark.css` | The component "Mark" alone. `owner.css` imports it |
 | `src/styles/navigation.css` | The navigation. Only `PageTop.astro` reads it, and writes it inline for the owner |
 | `src/styles/liste.css` | The shopping list. Only on `/liste` |
+| `src/styles/editeur.css` | The recipe editor. Only on `/editeur` |
 | `src/styles/recette.css` | ×2, an ingredient, a step and the read mode. Public |
 | `src/lib/icons.ts`, `src/components/Icon.astro`, `src/islands/Icon.tsx` | The icons |
 
@@ -34,7 +35,7 @@ A family recipe card on a red checked tablecloth. The title is handwritten in bl
 | `--color-pen` | Titles, links, primary buttons, step numbers, focus ring |
 | `--color-on-pen` | Text on the pen colour and on the danger colour |
 | `--color-line` | The lines of the card, between rows. Decoration only. Also the border of a disabled control |
-| `--color-rule` | The line under a title. Decoration only |
+| `--color-rule` | The line under a title, and over the bar of the editor. Decoration only |
 | `--color-danger` | Deletions and errors only |
 | `--color-field` | Inside of a field |
 | `--color-cloth` | Tablecloth, light square |
@@ -138,7 +139,7 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 
 ### Public components (`global.css`)
 
-**Card**, `.card`. The base of each page. Its first child is the title, `<h1>`, over the red line, which goes from edge to edge.
+**Card**, `.card`. The base of each page. Its first child is the title, `<h1>`, over the red line, which goes from edge to edge. In the editor, a `<header>` with the title and the mark takes that place.
 
 **Stack of cards**, `.card.stack`. A second card shows behind the first. Only on `/` and `/connexion`, where the small stack is in the middle of the window. No parent of the card can have a background, or it hides the second card.
 
@@ -218,7 +219,9 @@ After the field, "Rechercher" is a secondary button and "Créer « … »" is th
 
 **Search result**, `.product` in `src/styles/liste.css`, with its variants under it as chips. A bold name that fills the row, with no visible border. When a product or a variant is already on the list, its button is disabled, with the icon `check` for the eyes and "(sur la liste)" for a screen reader. After the results, "Ajouter « … »" is a secondary button with the icon `plus`.
 
-**Chip**, `.button.chip`. A variant in the search results: a secondary button with round ends. Disabled when it is already on the list.
+**Chip**, `.button.chip`. A variant in the search results: a secondary button with round ends. On `/liste`, it is disabled when it is already on the list. In the editor, it can be selected.
+
+**Menu**, `.menu`. A container with a `<select>` and the icon `chevron` in muted over its end: our own arrow in place of the one of the browser. A long choice ends with "…". The states are those of a field.
 
 **Mark**, `.mark`. The state of a recipe next to its name: "Brouillon" or "Publiée". It is a text, not a control. Muted, with round ends. On a public page, `<Mark />` (`src/components/Mark.astro`) writes its CSS inline: render it one time, outside the list, and only when the page has a mark.
 
@@ -234,6 +237,38 @@ After the field, "Rechercher" is a secondary button and "Créer « … »" is th
 | `cart` | `basket` | Pen | Puts it back on the list |
 
 The page has one `<symbol>` for each state, and each control points to it with `<use>`: a long recipe stays small. The page writes this file inline, only when it has controls. A message about a failure sticks to the bottom of the window, or in two columns to the top of the ingredients. The read mode shows none of this.
+
+### The recipe editor (`src/styles/editeur.css`)
+
+For a PC with a mouse and a keyboard, in a window from 1000 px. Below 50rem, the page scrolls sideways and the fields keep their width. One card, 68rem wide at most, and a bar at the bottom.
+
+**Field of a row**, each field in a row of the ingredients and the steps. Its name is hidden: the titles of the columns or the number say what it is.
+
+| State | Look |
+| --- | --- |
+| Normal | Only a line at the bottom, in the muted colour |
+| Hover | `--color-hover` as the background |
+| Focus | A full border in the pen colour, and the focus ring |
+| Error | A full border in the danger colour, and the message under the row |
+| Disabled | The line has `--color-line` |
+
+The other borders are always there, but transparent: the row does not move when they show.
+
+**Ingredient row**, `.ingredient`. The drag handle, the fields, and an icon button with `cross` that removes the row. Under the ingredient is a place for small things (`.below`). It is always there, so that no row moves:
+
+- "Sans produit" (`.no-product`) and "Affiché : …" (`.shown`), small and muted. They always show.
+- "Nouvelle variante…" and "Retirer le lien" (`.quiet.on-demand`): quiet buttons, small and underlined. With a mouse, they show only in the row that has the mouse or the focus. In the other rows they are transparent, and Tab still goes to them. On a device with no mouse they always show.
+- The field of a new variant, with "Créer" and "Annuler". When it is open, it always shows, with its error.
+
+These buttons are 32 px high, because the page is for a mouse.
+
+**Step row**, `.step`. The drag handle, the number as in a recipe, the field, and the icon button that removes it. The column of the number has place for three digits. The field grows with its text.
+
+**Results**, `.choices`. A list over the rows, below or above the field, never under a bar. A product is bold and fills a line. Its variants follow as chips. The selected one has the pen colour as its background.
+
+"Ajouter un ingrédient" and "Ajouter une étape" are secondary buttons with the icon `plus`.
+
+**Bar with the actions**, `.actions`. It is always at the bottom of the window, also when the recipe is short, and as wide as the window, with the red line at its top. Its content is in line with the content of the card. "Enregistrer" is the primary button. "Supprimer" is a danger button with a border, at the right end. The others are secondary buttons, and the state of the save follows them. A message or the question before a deletion is above the buttons: the bar then grows. It takes the safe area at the bottom.
 
 ### Page top (`src/components/PageTop.astro`)
 
@@ -263,7 +298,7 @@ Each side of the safe areas has one element that takes it:
 | --- | --- | --- |
 | Top | `.page-top` | `main` |
 | Left and right | `.page-top`, `main`, and `nav` when it is at the bottom, each for its own content | `main` |
-| Bottom | `nav` when it is at the bottom, else `main` | `main` |
+| Bottom | `nav` when it is at the bottom, else `main`. In the editor, the bar with the actions | `main` |
 
 ### Icons
 

@@ -18,7 +18,9 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { type ReactNode, useRef } from "react";
+import { grip } from "../../lib/icons";
 import { HandleSensor } from "../HandleSensor";
+import Icon from "../Icon";
 
 interface ListProps {
   /** Fixed, so dnd-kit's own ids are the same on the server. */
@@ -102,7 +104,12 @@ export function DragRow({ id, className, label, children }: RowProps) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id });
+  } = useSortable({
+    id,
+    // As in EntryRow.tsx: as long as --duration, and the rule of global.css for
+    // less motion wins over the inline style.
+    transition: { duration: 150, easing: "ease" },
+  });
 
   return (
     <li
@@ -119,7 +126,9 @@ export function DragRow({ id, className, label, children }: RowProps) {
         onMouseDown={(event) => event.preventDefault()}
         {...attributes}
         {...listeners}
-      />
+      >
+        <Icon shape={grip} />
+      </button>
       {children}
     </li>
   );

@@ -160,7 +160,11 @@ export default function ItemField(props: Props) {
             <div
               key={choiceKey(choice)}
               id={choiceId(index)}
-              className={`choice ${choice.kind}`}
+              className={
+                choice.kind === "variant"
+                  ? "choice variant button chip"
+                  : `choice ${choice.kind}`
+              }
               role="option"
               aria-selected={index === active}
               aria-label={

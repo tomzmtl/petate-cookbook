@@ -1,206 +1,194 @@
-/* The recipe editor (/editeur), used on a PC with a mouse and a keyboard. */
+/* The recipe editor (/editeur), used on a PC with a mouse and a keyboard. The
+   danger button, the mark, the menu, the chip and the drag handle are in
+   owner.css. visible.ts keeps the field with the focus above the bar with the
+   actions. */
 
-/* The browser keeps the field with the focus above the actions, which stay at
-   the bottom of the window. Their height changes: visible.ts sets this again. */
-html {
-  scroll-padding-bottom: 6rem;
+/* The layout is for a window from 1000 px. Below 50rem, the page scrolls
+   sideways, and the fields stay large enough. */
+.recipe-editor {
+  min-width: 50rem;
 }
 
-.recipe-editor {
-  --line: #e6dfd2;
-  --muted: #6b6358;
+.recipe-editor .card {
+  width: 100%;
   max-width: 68rem;
-  margin-inline: auto;
+  margin: 0 auto var(--space-5);
 }
 
 .recipe-editor p {
   margin: 0;
 }
 
+/* As high as the window at least, so that the bar with the actions is at the
+   bottom also when the recipe is short. The rest is the room of <main>. */
+.recipe-editor fieldset {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: calc(
+    100vh - var(--edge-top) - var(--space-4) -
+      max(var(--space-4), var(--safe-bottom))
+  );
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+/* The title of the card, with the mark at the end of its line. */
 .recipe-editor header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--space) / 2) var(--space);
-  margin-block: calc(var(--space) / 2) var(--space);
+  gap: var(--space-4);
+  margin: 0 calc(var(--card-side) * -1) var(--space-4);
+  padding: 0 var(--card-side) var(--space-1);
+  border-bottom: 2px solid var(--color-rule);
 }
 
 .recipe-editor h1,
 .recipe-editor h2 {
   margin: 0;
-  line-height: 1.2;
-}
-
-.recipe-editor h1 {
-  font-size: 2rem;
-}
-
-.recipe-editor h2 {
-  font-size: 1.5rem;
-}
-
-.recipe-editor .state {
-  flex: none;
-  padding: 0 0.6em;
-  border: 1px solid var(--muted);
-  border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-
-.recipe-editor fieldset {
-  display: grid;
-  gap: var(--space);
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
 }
 
 .recipe-editor section {
   display: grid;
-  gap: calc(var(--space) / 2);
+  gap: var(--space-2);
   min-width: 0;
-  padding-block-start: var(--space);
+  padding-block-start: var(--space-5);
 }
 
-/* ---- The controls ---- */
+/* ---- The name and the address ---- */
 
-.recipe-editor input,
-.recipe-editor select,
-.recipe-editor textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--muted);
-  border-radius: 0.3rem;
-  background: #fff;
-  color: var(--color-text);
-}
-
-/* global.css has the colours of button.danger: they must win here. */
-.recipe-editor button:where(:not(.danger)) {
-  justify-self: start;
-  border: 1px solid var(--muted);
-  border-radius: 0.3rem;
-  background: #fff;
-  color: var(--color-text);
-}
-
-.recipe-editor button:disabled {
-  border-color: var(--line);
-  color: var(--muted);
-}
-
-/* With the message above it, when the browser scrolls to the button. */
-.recipe-editor #add-row,
-.recipe-editor #add-step {
-  scroll-margin-top: 4rem;
-}
-
-.recipe-editor .remove {
-  width: 2.75rem;
-  padding: 0;
-  border-color: transparent;
-  background: var(--color-bg);
-  color: var(--muted);
-  font-size: 1.25rem;
-}
-
-.recipe-editor .remove:hover {
-  border-color: var(--muted);
-  color: var(--color-text);
+.recipe-editor .names {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-5);
 }
 
 .recipe-editor .field {
   display: grid;
-  gap: calc(var(--space) / 4);
-  max-width: 44rem;
-}
-
-.recipe-editor label {
-  font-weight: 600;
+  gap: var(--space-2);
 }
 
 .recipe-editor .address {
   display: flex;
   align-items: center;
-  gap: calc(var(--space) / 4);
+  gap: var(--space-1);
 }
 
 .recipe-editor .address span {
   flex: none;
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
-/* ---- The order ---- */
+/* ---- The rows ---- */
 
-/* The only place a drag starts, as on the shopping list. */
-.recipe-editor .handle {
-  width: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0;
-  border: none;
-  background: var(--color-bg);
-  color: var(--muted);
-  cursor: grab;
-  touch-action: none;
-}
-
-.recipe-editor .handle::before {
-  content: "≡";
-  font-size: 1.4rem;
-}
-
-/* A drag with the focus in a field could select the text of the page. */
-.recipe-editor li {
-  background: var(--color-bg);
-  -webkit-user-select: none;
-  user-select: none;
-}
-
-.recipe-editor li input,
-.recipe-editor li textarea {
-  -webkit-user-select: text;
-  user-select: text;
-}
-
-.recipe-editor li.dragging {
-  position: relative;
-  z-index: 1;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
-}
-
-/* ---- The ingredients ---- */
-
-.recipe-editor select {
-  height: 2.75rem;
-  padding: 0 0.6em;
-  font: inherit;
-}
-
-.recipe-editor input:read-only {
-  color: var(--muted);
-}
-
-.recipe-editor .ingredients {
+.recipe-editor .ingredients,
+.recipe-editor .steps {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.recipe-editor li {
+  border-bottom: 1px solid var(--color-line);
+  /* The row that you drag goes over the others. */
+  background: var(--color-card);
+  /* A drag with the focus in a field could select the text of the page. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.recipe-editor li.dragging {
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--shadow-drag);
+}
+
+.recipe-editor li .handle {
+  align-self: start;
+}
+
+.recipe-editor .remove {
+  /* Also while it is disabled: before the script runs, a border would show for
+     a moment. */
+  border-color: transparent;
+  color: var(--color-muted);
+}
+
+/* The fields of a row have only a line, as on a paper card. The other sides are
+   there but transparent, so nothing moves when they show. */
+.recipe-editor li input,
+.recipe-editor li select,
+.recipe-editor li textarea {
+  padding-inline: var(--space-2);
+  border-color: transparent transparent var(--color-muted);
+  border-radius: 0;
+  background: transparent;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.recipe-editor li input:read-only {
+  color: var(--color-muted);
+}
+
+.recipe-editor li input:disabled,
+.recipe-editor li select:disabled,
+.recipe-editor li textarea:disabled {
+  border-color: transparent transparent var(--color-line);
+}
+
+@media (hover: hover) {
+  .recipe-editor li input:enabled:hover,
+  .recipe-editor li select:enabled:hover,
+  .recipe-editor li textarea:enabled:hover {
+    background: var(--color-hover);
+  }
+}
+
+.recipe-editor li input:enabled:focus,
+.recipe-editor li select:enabled:focus,
+.recipe-editor li textarea:enabled:focus {
+  border-color: var(--color-pen);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
+}
+
+.recipe-editor li input[aria-invalid="true"]:enabled,
+.recipe-editor li select[aria-invalid="true"]:enabled,
+.recipe-editor li textarea[aria-invalid="true"]:enabled {
+  border-color: var(--color-danger);
+  border-radius: var(--radius-control);
+}
+
+/* With the message above it, when the browser scrolls to the button. */
+.recipe-editor #add-row,
+.recipe-editor #add-step {
+  justify-self: start;
+  margin-block-start: var(--space-2);
+  scroll-margin-top: calc(var(--target) + var(--space-4));
+}
+
+/* ---- The ingredients ---- */
+
 .recipe-editor .columns,
 .recipe-editor .ingredient {
   display: grid;
   grid-template-columns:
-    2.75rem 5rem 8rem minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr)
-    2.75rem;
-  gap: calc(var(--space) / 4) calc(var(--space) / 2);
+    var(--target) 5rem 8rem minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr)
+    var(--target);
+  gap: var(--space-1) var(--space-2);
 }
 
 .recipe-editor .columns {
-  font-size: 0.875rem;
-  color: var(--muted);
+  font-size: var(--size-small);
+  color: var(--color-muted);
+}
+
+/* Above the text of the fields. */
+.recipe-editor .columns span {
+  padding-inline: var(--space-2);
 }
 
 /* Above the quantity: the handle has no title. */
@@ -209,8 +197,7 @@ html {
 }
 
 .recipe-editor .ingredient {
-  padding-block: calc(var(--space) / 2) calc(var(--space) / 4);
-  border-top: 1px solid var(--line);
+  padding-block: var(--space-1);
 }
 
 /* The place of the variant stays empty if there is no menu. */
@@ -218,58 +205,91 @@ html {
   grid-column: 6;
 }
 
+.recipe-editor .ingredient .error {
+  grid-column: 2 / -1;
+  padding-inline: var(--space-2);
+}
+
+/* Its height does not depend on what is in it, so no row moves. */
 .recipe-editor .below {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--space) / 4) calc(var(--space) / 2);
+  gap: var(--space-1) var(--space-4);
   grid-column: 4 / -1;
-  min-height: 1.75rem;
-  font-size: 0.875rem;
+  min-height: 2rem;
+  padding-inline: var(--space-2);
+  font-size: var(--size-small);
 }
 
-.recipe-editor .ingredient .error {
-  grid-column: 2 / -1;
+.recipe-editor .no-product,
+.recipe-editor .shown {
+  color: var(--color-muted);
 }
 
-.recipe-editor .below .mark,
-.recipe-editor .below .shown {
-  color: var(--muted);
+.recipe-editor .shown {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
+/* Small, because this page is for a mouse. */
 .recipe-editor .below button {
-  min-height: 1.75rem;
-  padding: 0 0.6em;
-  border-color: var(--line);
-  background: var(--color-bg);
+  min-height: 2rem;
+  padding: 0 var(--space-2);
 }
 
-.recipe-editor .below button:hover {
-  border-color: var(--muted);
+.recipe-editor .below .quiet {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-.recipe-editor .shown button {
-  margin-inline-start: calc(var(--space) / 4);
+/* The text of what comes first is in line with the field above. */
+.recipe-editor .below > .on-demand:first-child,
+.recipe-editor .below > .new-variant:first-child {
+  margin-inline-start: calc(var(--space-2) * -1);
+}
+
+.recipe-editor .below .icon {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* "Nouvelle variante…" and "Retirer le lien" show in the row that has the mouse
+   or the focus. Only transparent: Tab goes to them, and their place stays. With
+   no mouse they always show, or a tap could land on a button that nobody
+   sees. */
+@media (hover: hover) {
+  .recipe-editor .on-demand {
+    opacity: 0;
+  }
+
+  .recipe-editor .ingredient:hover .on-demand,
+  .recipe-editor .ingredient:focus-within .on-demand {
+    opacity: 1;
+  }
 }
 
 .recipe-editor .new-variant {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--space) / 4);
+  gap: var(--space-1) var(--space-2);
 }
 
 .recipe-editor .new-variant input {
   width: 14rem;
-  min-height: 1.75rem;
-  padding: 0 0.6em;
+  min-height: 2rem;
+  padding-block: 0;
 }
 
 .recipe-editor .new-variant .error {
   flex-basis: 100%;
 }
 
-/* The results of the search, over what is below. */
+/* ---- The results of the search ---- */
+
+/* Over what is below. */
 .recipe-editor .item {
   position: relative;
   min-width: 0;
@@ -279,32 +299,29 @@ html {
   position: absolute;
   z-index: 2;
   inset-inline-start: 0;
-  top: calc(100% + 0.25rem);
+  top: calc(100% + var(--space-1));
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--space) / 4);
+  gap: var(--space-1) var(--space-2);
   box-sizing: border-box;
   width: max(100%, 22rem);
   max-height: 22rem;
   overflow-y: auto;
-  padding: calc(var(--space) / 4);
-  border: 1px solid var(--muted);
-  border-radius: 0.3rem;
-  background: #fff;
+  padding: var(--space-1);
+  border: 1.5px solid var(--color-muted);
+  border-radius: var(--radius-control);
+  background: var(--color-field);
 }
 
 /* More place above the field than below it (visible.ts). */
 .recipe-editor .choices.up {
   top: auto;
-  bottom: calc(100% + 0.25rem);
+  bottom: calc(100% + var(--space-1));
 }
 
 .recipe-editor .choice {
   box-sizing: border-box;
   max-width: 100%;
-  padding: 0.3em 0.6em;
-  border: 1px solid transparent;
-  border-radius: 0.3rem;
   cursor: pointer;
 }
 
@@ -313,52 +330,52 @@ html {
 .recipe-editor .choice.product,
 .recipe-editor .choice.create {
   flex-basis: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius-control);
 }
 
 .recipe-editor .choice.product {
-  font-weight: 600;
+  font-weight: 700;
 }
 
-.recipe-editor .choice.variant {
-  border-color: var(--line);
-  border-radius: 999px;
+@media (hover: hover) {
+  .recipe-editor .choice:hover {
+    background: var(--color-hover);
+  }
 }
 
-.recipe-editor .choice:hover {
-  background: var(--line);
+.recipe-editor .choice:active {
+  background: var(--color-pressed);
 }
 
 .recipe-editor .choice[aria-selected="true"] {
-  background: var(--color-text);
-  color: var(--color-bg);
+  border-color: var(--color-pen);
+  background: var(--color-pen);
+  color: var(--color-on-pen);
 }
 
 /* ---- The steps ---- */
 
-.recipe-editor .steps {
-  display: grid;
-  gap: calc(var(--space) / 2);
-  max-width: 50rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+/* The column of the number has place for three digits. */
 .recipe-editor .step {
   display: grid;
-  grid-template-columns: 2.75rem 1.75rem minmax(0, 1fr) 2.75rem;
-  column-gap: calc(var(--space) / 2);
+  grid-template-columns: var(--target) 3.5rem minmax(0, 1fr) var(--target);
+  gap: var(--space-1) var(--space-2);
+  padding-block: var(--space-2);
 }
 
 .recipe-editor .step .number {
-  padding-block: 0.6em;
-  text-align: end;
-  font-weight: 600;
-  color: var(--muted);
+  text-align: center;
+  font-family: var(--font-hand);
+  font-size: var(--size-number);
+  font-weight: 700;
+  line-height: var(--target);
+  color: var(--color-pen);
 }
 
 .recipe-editor .step .error {
   grid-column: 3;
+  padding-inline: var(--space-2);
 }
 
 /* The field grows with its text, with no script: a hidden copy of the text is
@@ -372,6 +389,7 @@ html {
 .recipe-editor .grow::after {
   content: attr(data-value) " ";
   visibility: hidden;
+  border: 1.5px solid transparent;
 }
 
 .recipe-editor .grow::after,
@@ -379,10 +397,9 @@ html {
   grid-area: 1 / 1;
   box-sizing: border-box;
   min-width: 0;
-  min-height: 2.75rem;
+  min-height: var(--target);
   margin: 0;
-  padding: 0.6em 0.8em;
-  border: 1px solid var(--muted);
+  padding: var(--space-2);
   font: inherit;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -395,22 +412,35 @@ html {
 
 /* ---- The actions ---- */
 
+/* A bar at the bottom of the window, as wide as the window: it takes the room
+   of <main> at three sides, and the safe areas. Its content is in line with the
+   content of the card. */
 .recipe-editor .actions {
+  --left: max(var(--space-4), var(--safe-left));
+  --right: max(var(--space-4), var(--safe-right));
+  --side: calc(max(0px, (100% - 68rem) / 2) + var(--card-side));
   position: sticky;
   bottom: 0;
   z-index: 1;
   display: grid;
-  gap: calc(var(--space) / 2);
-  padding-block: calc(var(--space) / 2);
-  border-top: 1px solid var(--line);
-  background: var(--color-bg);
+  gap: var(--space-2);
+  margin-top: auto;
+  margin-right: calc(var(--right) * -1);
+  margin-bottom: calc(max(var(--space-4), var(--safe-bottom)) * -1);
+  margin-left: calc(var(--left) * -1);
+  padding-top: var(--space-3);
+  padding-right: calc(var(--right) + var(--side));
+  padding-bottom: calc(var(--space-3) + var(--safe-bottom));
+  padding-left: calc(var(--left) + var(--side));
+  border-top: 2px solid var(--color-rule);
+  background: var(--color-card);
 }
 
 .recipe-editor .actions > div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--space) / 2) var(--space);
+  gap: var(--space-2) var(--space-3);
 }
 
 /* The question before a deletion: each sentence on its own line. */
@@ -419,22 +449,13 @@ html {
 }
 
 .recipe-editor .actions #delete-question {
-  font-weight: 600;
-}
-
-.recipe-editor .actions .save {
-  border-color: var(--color-text);
-  background: var(--color-text);
-  color: var(--color-bg);
-}
-
-.recipe-editor .actions .save:disabled,
-.recipe-editor .actions .danger:disabled {
-  border-color: var(--line);
-  background: #fff;
-  color: var(--muted);
+  font-weight: 700;
 }
 
 .recipe-editor .actions .unsaved {
-  color: var(--muted);
+  color: var(--color-muted);
+}
+
+.recipe-editor .actions .remove-recipe {
+  margin-inline-start: auto;
 }

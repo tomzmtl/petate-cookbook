@@ -25,7 +25,9 @@ import {
 } from "../../lib/recipes/editor-form";
 import type { SearchItem } from "../../lib/recipes/item-choices";
 import type { CatalogProduct } from "../../lib/recipes/types";
+import { chevron, cross } from "../../lib/icons";
 import { validateName } from "../../lib/normalize";
+import Icon from "../Icon";
 import { DragRow } from "./DragList";
 import ItemField from "./ItemField";
 import { type Edit, isComposing } from "./useRecipeEditor";
@@ -93,27 +95,30 @@ export default function IngredientRow(props: Props) {
         onCreate={() => props.onCreateProduct(key)}
       />
       {menu && (
-        <select
-          {...control("variant", "Variante")}
-          value={link?.variantId ?? ""}
-          onChange={(event) => {
-            const { value } = event.target;
-            const variant = menu.variants.find(({ id }) => id === value);
-            edit((form) => chooseInMenu(form, key, variant ?? null, catalog));
-          }}
-        >
-          <option value="">aucune</option>
-          {menu.missing && (
-            <option value={menu.missing.id} disabled>
-              {menu.missing.name}
-            </option>
-          )}
-          {menu.variants.map(({ id, name }) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <div className="menu">
+          <select
+            {...control("variant", "Variante")}
+            value={link?.variantId ?? ""}
+            onChange={(event) => {
+              const { value } = event.target;
+              const variant = menu.variants.find(({ id }) => id === value);
+              edit((form) => chooseInMenu(form, key, variant ?? null, catalog));
+            }}
+          >
+            <option value="">aucune</option>
+            {menu.missing && (
+              <option value={menu.missing.id} disabled>
+                {menu.missing.name}
+              </option>
+            )}
+            {menu.variants.map(({ id, name }) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <Icon shape={chevron} />
+        </div>
       )}
       <input
         {...text("note", "Note")}
@@ -126,25 +131,28 @@ export default function IngredientRow(props: Props) {
       />
       <button
         type="button"
-        className="remove"
+        className="icon-button remove"
         aria-label={`Retirer l’ingrédient ${number}`}
         onClick={() => edit((form) => removeRow(form, key))}
       >
-        ×
+        <Icon shape={cross} />
       </button>
       {/* Always there: if it came when the owner leaves the field, the button
-          under it would move away from the click. */}
+          under it would move away from the click. For the same reason, the CSS
+          only makes the two buttons `on-demand` transparent: they show in the
+          row that has the focus or the mouse. */}
       <div className="below">
-        {isFreeLabel(row) && <span className="mark">Sans produit</span>}
+        {isFreeLabel(row) && <span className="no-product">Sans produit</span>}
         {link && row.label !== null && (
           <span className="shown">
             Affiché : {row.label}
             <button
               type="button"
+              className="quiet"
               aria-label={`Retirer le texte affiché, ingrédient ${number}`}
               onClick={thenItem(removeLabel)}
             >
-              ×
+              <Icon shape={cross} />
             </button>
           </span>
         )}
@@ -159,6 +167,7 @@ export default function IngredientRow(props: Props) {
             />
             <button
               type="button"
+              className="quiet on-demand"
               aria-label={`Retirer le lien, ingrédient ${number}`}
               onClick={thenItem(removeLink)}
             >
@@ -251,6 +260,7 @@ function NewVariant(props: {
       <button
         type="button"
         ref={opener}
+        className="quiet on-demand"
         aria-label={`Nouvelle variante…, ingrédient ${number}`}
         onClick={() => setOpen(true)}
       >

@@ -93,6 +93,30 @@
   color: var(--color-muted);
 }
 
+/* ---- Menu ---- */
+
+/* A <select> with our own arrow, which is over its end: the policy refuses a
+   `data:` image in CSS. */
+.menu {
+  position: relative;
+  min-width: 0;
+}
+
+.menu > select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-inline-end: var(--target);
+  text-overflow: ellipsis;
+}
+
+.menu > .icon {
+  position: absolute;
+  top: calc((var(--target) - 1.5rem) / 2);
+  right: var(--space-2);
+  color: var(--color-muted);
+  pointer-events: none;
+}
+
 /* ---- Check circle ---- */
 
 /* A picture in the button of a row, which says the state. */

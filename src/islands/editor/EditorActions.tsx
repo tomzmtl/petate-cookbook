@@ -54,7 +54,7 @@ export default function EditorActions(props: Props) {
       type="button"
       key={text}
       ref={text === "Enregistrer" ? save : undefined}
-      className={text === "Enregistrer" ? "save" : undefined}
+      className={text === "Enregistrer" ? "primary" : undefined}
       disabled={busy}
       onClick={(event) => {
         const pressed = event.currentTarget;
@@ -142,10 +142,20 @@ export default function EditorActions(props: Props) {
         {isDraft(session)
           ? button("Publier", "publish")
           : button("Remettre en brouillon", "unpublish")}
-        {saved && <a href={`/recettes/${saved.slug}`}>Voir la recette</a>}
+        {saved && (
+          <a className="button" href={`/recettes/${saved.slug}`}>
+            Voir la recette
+          </a>
+        )}
+        {/* Always there, so a screen reader hears each new text. */}
+        <span role="status">{notice && !dirty ? DONE[notice] : ""}</span>
+        {dirty && (
+          <span className="unsaved">Modifications non enregistrées</span>
+        )}
         {saved && !asking && (
           <button
             type="button"
+            className="danger outline remove-recipe"
             ref={remove}
             disabled={busy}
             onClick={() => {
@@ -155,11 +165,6 @@ export default function EditorActions(props: Props) {
           >
             Supprimer
           </button>
-        )}
-        {/* Always there, so a screen reader hears each new text. */}
-        <span role="status">{notice && !dirty ? DONE[notice] : ""}</span>
-        {dirty && (
-          <span className="unsaved">Modifications non enregistrées</span>
         )}
       </div>
     </div>

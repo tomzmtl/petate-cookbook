@@ -11,6 +11,8 @@ import {
   splitStep,
   type StepRow as Step,
 } from "../../lib/recipes/editor-form";
+import { cross } from "../../lib/icons";
+import Icon from "../Icon";
 import { DragRow } from "./DragList";
 import { type Edit, isComposing } from "./useRecipeEditor";
 
@@ -74,11 +76,11 @@ export default function StepRow({ step, number, edit }: Props) {
       </div>
       <button
         type="button"
-        className="remove"
+        className="icon-button remove"
         aria-label={`Retirer l’étape ${number}`}
         onClick={() => edit((form) => removeStep(form, key))}
       >
-        ×
+        <Icon shape={cross} />
       </button>
       {error && (
         <p className="error" id={`${id}-error`}>
