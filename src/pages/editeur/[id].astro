@@ -4,6 +4,7 @@
 // (spec/SPEC-recipe-editor.md). The address has the id and not the slug, so it
 // stays correct when the slug changes.
 import { env } from "cloudflare:workers";
+import PageTop from "../../components/PageTop.astro";
 import Base from "../../layouts/Base.astro";
 import Editor from "../../layouts/Editor.astro";
 import { listProducts } from "../../lib/server/catalog/products";
@@ -27,11 +28,18 @@ const catalog = products.map(({ id, name, variants }) => ({
   <Editor recipe={recipe} catalog={catalog} unitWords={unitWords} />
 ) : (
   <Base title="Recette introuvable">
+    <PageTop current="recettes" signedIn top />
     <main>
-      <p>
-        <a href="/">← Recettes</a>
-      </p>
-      <p>Recette introuvable.</p>
+      <div class="card unknown">
+        <h1>Recette introuvable.</h1>
+      </div>
     </main>
   </Base>
 )}
+
+<style>
+  .unknown {
+    max-width: 48rem;
+    margin-inline: auto;
+  }
+</style>

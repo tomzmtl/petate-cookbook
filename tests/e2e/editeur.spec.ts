@@ -201,7 +201,7 @@ test.describe("écrire une recette", () => {
     const response = await page.goto(`/editeur/${randomUUID()}`);
     expect(response!.status()).toBe(404);
     await expect(page.getByText("Recette introuvable.")).toBeVisible();
-    await page.getByRole("link", { name: "← Recettes" }).click();
+    await page.getByRole("link", { name: "Recettes" }).click();
     await expect(page).toHaveURL("/");
   });
 
@@ -901,7 +901,7 @@ test.describe("enregistrer", () => {
       warnings.push(dialog.type());
       return leave ? dialog.accept() : dialog.dismiss();
     });
-    const back = page.getByRole("link", { name: "← Recettes" });
+    const back = page.getByRole("link", { name: "Recettes" });
 
     await open(page, id);
     await back.click();

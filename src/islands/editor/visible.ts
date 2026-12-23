@@ -1,5 +1,6 @@
-// What stays visible above the bar with the actions, which covers the bottom of
-// the window and grows with a message or a question.
+// What stays visible between the navigation, which covers the top of the window,
+// and the bar with the actions, which covers the bottom and grows with a message
+// or a question.
 import { type RefObject, useLayoutEffect } from "react";
 
 /** From the top of the window, in pixels. */
@@ -28,21 +29,23 @@ export function coveredByGrowth(
 /**
  * Where the results of the search open, and their largest height: below the
  * field if the full list has the place there, or on the side with more place.
+ * The area is what no bar covers.
  */
 export function listPlace(
   field: Box,
-  barTop: number,
+  area: Box,
   fullHeight: number,
 ): { up: boolean; height: number } {
-  const below = barTop - field.bottom - 2 * GAP;
-  const above = field.top - 2 * GAP;
+  const below = area.bottom - field.bottom - 2 * GAP;
+  const above = field.top - area.top - 2 * GAP;
   const up = below < fullHeight && above > below;
   return { up, height: Math.min(fullHeight, up ? above : below) };
 }
 
 /**
  * Keeps the field with the focus above the bar: when the browser scrolls to a
- * field, when Tab goes to it, and when the bar grows.
+ * field, when Tab goes to it, and when the bar grows. The CSS keeps it below the
+ * navigation, whose height does not change: `scroll-padding-top` in global.css.
  */
 export function useFieldsAboveBar(ref: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
@@ -89,10 +92,14 @@ export function useFieldsAboveBar(ref: RefObject<HTMLElement | null>) {
 export function placeList(field: HTMLElement, list: HTMLElement) {
   // If the owner scrolled the field away and types again.
   field.scrollIntoView({ block: "nearest" });
+  const navigation = document.querySelector(".page-top")!;
   const bar = document.querySelector(".recipe-editor .actions")!;
   const { up, height } = listPlace(
     field.getBoundingClientRect(),
-    bar.getBoundingClientRect().top,
+    {
+      top: navigation.getBoundingClientRect().bottom,
+      bottom: bar.getBoundingClientRect().top,
+    },
     parseFloat(getComputedStyle(list).maxHeight),
   );
   list.classList.toggle("up", up);

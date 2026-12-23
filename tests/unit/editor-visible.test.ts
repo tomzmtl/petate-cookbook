@@ -26,13 +26,15 @@ describe("coveredByGrowth", () => {
   it("leaves the page if the bar did not grow", () => {
     expect(covered(690, 734, 0)).toBe(false);
     expect(covered(690, 734, -53)).toBe(false);
+    // Only a part of it is under the bar.
+    expect(covered(660, 704, 0)).toBe(false);
   });
 });
 
 describe("listPlace", () => {
   const FULL = 352;
-  const place = (top: number, limit = 738) =>
-    listPlace({ top, bottom: top + 45 }, limit, FULL);
+  const place = (top: number, bottom = 738, areaTop = 0) =>
+    listPlace({ top, bottom: top + 45 }, { top: areaTop, bottom }, FULL);
 
   it("opens downward if the full list has the place", () => {
     expect(place(100)).toEqual({ up: false, height: FULL });
@@ -48,5 +50,16 @@ describe("listPlace", () => {
   it("limits its height to the larger place", () => {
     expect(place(200, 500)).toEqual({ up: false, height: 247 });
     expect(place(300, 500)).toEqual({ up: true, height: 292 });
+  });
+
+  // The navigation covers the first 61 px of the window.
+  it("counts the place above from the lower edge of the navigation", () => {
+    expect(place(690, 738, 61)).toEqual({ up: true, height: FULL });
+    expect(place(400, 738, 61)).toEqual({ up: true, height: 331 });
+  });
+
+  it("opens downward if the navigation takes the place above", () => {
+    expect(place(350, 738)).toEqual({ up: true, height: 342 });
+    expect(place(350, 738, 61)).toEqual({ up: false, height: 335 });
   });
 });

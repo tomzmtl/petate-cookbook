@@ -47,9 +47,6 @@ export default function RecipeEditor(props: EditorProps) {
 
   return (
     <div className="recipe-editor" data-ready={ready ? "" : undefined}>
-      <p>
-        <a href="/">← Recettes</a>
-      </p>
       <header>
         <h1>{pageTitle(saved)}</h1>
         <span className="state">{draft ? "Brouillon" : "Publiée"}</span>

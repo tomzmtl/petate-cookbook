@@ -3,6 +3,7 @@
 // that exists. As in src/pages/liste.astro, <RecipeEditor> has no `client:`
 // directive on purpose: Astro renders it as plain HTML, and
 // src/scripts/recipe-editor.tsx hydrates it from the JSON block below.
+import PageTop from "../components/PageTop.astro";
 import Base from "./Base.astro";
 import RecipeEditor from "../islands/editor/RecipeEditor";
 import { writeDataBlock } from "../lib/list/data-block";
@@ -18,6 +19,8 @@ const props: EditorProps = { recipe, catalog, unitWords };
 ---
 
 <Base title={pageTitle(recipe.version === null ? null : recipe)}>
+  {/* The bar with the actions has the bottom of the window. */}
+  <PageTop current="recettes" signedIn top />
   <main>
     <div id="editeur-root">
       <RecipeEditor {...props} />
