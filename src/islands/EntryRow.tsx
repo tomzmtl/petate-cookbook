@@ -1,7 +1,8 @@
 // One entry of the list or the cart. The row is one button: a tap puts it
 // in the cart, or (in the cart) brings it back. On the list, a handle on the
 // right is the only place a drag can start, so a tap can never turn into a
-// drag, and scrolling works everywhere else.
+// drag, and scrolling works everywhere else. Under the name, the recipes that
+// want the item (spec/SPEC-recipes.md), as a part of the same button.
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { itemName } from "../lib/list/name";
@@ -55,12 +56,20 @@ export function SortableEntryRow({ entry, onTap }: Props) {
 function TapButton({ entry, onTap }: Props) {
   return (
     <button type="button" className="entry" onClick={() => onTap(entry)}>
-      {label(entry)}
+      <span className="name">{label(entry)}</span>
+      {entry.recipes.length > 0 && (
+        <>
+          {/* A space, or a screen reader joins the last and first words. */}{" "}
+          <span className="recipes">
+            {entry.recipes.map((recipe) => recipe.name).join(", ")}
+          </span>
+        </>
+      )}
     </button>
   );
 }
 
-/** "Olives · kalamata", or just "Olives". */
+/** "Olives · kalamata", or just "Olives". Never the recipes. */
 export function label(entry: ListEntry): string {
   return itemName(entry.productName, entry.variantName);
 }

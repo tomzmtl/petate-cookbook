@@ -41,6 +41,15 @@ button {
   min-height: 2.75rem;
 }
 
+/* Deletes something. Its own background, or Safari on a phone can draw the
+   button blue, with text that is hard to read. */
+button.danger {
+  border: 1px solid #a4161a;
+  border-radius: 0.3rem; /* as the browser's own buttons next to it */
+  background: #a4161a;
+  color: #fff;
+}
+
 .error {
   margin: 0;
   color: #a4161a;

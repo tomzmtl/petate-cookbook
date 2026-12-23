@@ -67,6 +67,9 @@
   display: flex;
   align-items: stretch;
   border-bottom: 1px solid var(--line);
+  /* A drag with the focus in the search field could select the text. */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* The whole row is the tap target. */
@@ -79,6 +82,16 @@
   color: inherit;
 }
 
+.shopping-list .entry .name,
+.shopping-list .entry .recipes {
+  display: block;
+}
+
+.shopping-list .entry .recipes {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
 .shopping-list .cart h2 {
   font-size: 1rem;
   margin: 0;
@@ -87,6 +100,10 @@
 
 .shopping-list .cart .entry {
   color: var(--muted);
+}
+
+/* Only the name: the recipes stay easy to read. */
+.shopping-list .cart .name {
   text-decoration: line-through;
 }
 
@@ -115,10 +132,6 @@
 .shopping-list .confirm p {
   flex-basis: 100%;
   margin: 0;
-}
-
-.shopping-list .danger {
-  color: #a4161a;
 }
 
 /* The drag handle: the only place a drag starts. No touch-action, so the

@@ -244,10 +244,9 @@ test.describe("liste: the cart", () => {
     await row(page, "Panier essai B").click();
 
     await expect(cartRow(page, "Panier essai B")).toBeVisible();
-    await expect(cartRow(page, "Panier essai B").getByRole("button")).toHaveCSS(
-      "text-decoration-line",
-      "line-through",
-    );
+    await expect(
+      cartRow(page, "Panier essai B").getByText("Panier essai B"),
+    ).toHaveCSS("text-decoration-line", "line-through");
     await expect(row(page, "Panier essai B")).toHaveCount(0);
     expect(await mine(page, "À acheter", names)).toEqual([
       "Panier essai A",
