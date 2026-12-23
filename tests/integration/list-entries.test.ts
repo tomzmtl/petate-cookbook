@@ -1,6 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { nameKey } from "../../src/lib/normalize";
 import {
   createProduct,
   deleteProduct,
@@ -15,7 +16,6 @@ import {
 import {
   addEntry,
   clearCart,
-  entryKeys,
   listEntries,
   setInCart,
 } from "../../src/lib/server/list/entries";
@@ -27,6 +27,7 @@ const EVEN_LATER = NOW + 120_000;
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM recipes"),
     env.DB.prepare("DELETE FROM list_entries"),
     env.DB.prepare("DELETE FROM product_variants"),
     env.DB.prepare("DELETE FROM products"),
@@ -42,6 +43,18 @@ async function given(name: string, variants: string[] = []): Promise<Product> {
     if (!added.ok) throw new Error(`setup: couldn't add ${variant}`);
   }
   return (await getProduct(env.DB, created.product.id))!;
+}
+
+/** A recipe, a draft unless said otherwise. Returns its id. */
+async function givenRecipe(name: string, draft = true): Promise<string> {
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO recipes (id, slug, name, name_key, draft, created_at, updated_at)
+     VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?5)`,
+  )
+    .bind(id, name, nameKey(name), draft ? 1 : 0, NOW)
+    .run();
+  return id;
 }
 
 /** Adds the entry and returns its id, failing the test if it can't. */
@@ -82,6 +95,7 @@ describe("addEntry", () => {
         variantName: null,
         inCart: false,
         position: lait.position,
+        recipes: [],
       },
     });
     expect(await shown()).toEqual(["Lait"]);
@@ -168,6 +182,187 @@ describe("addEntry", () => {
 
     expect(result).toEqual({ ok: false, reason: "not-found" });
     expect(await shown()).toEqual([]);
+  });
+});
+
+describe("addEntry from a recipe", () => {
+  /** The names of the recipes of each entry, by the entry's name. */
+  async function sources(): Promise<Record<string, string[]>> {
+    const entries = await listEntries(env.DB);
+    return Object.fromEntries(
+      entries.map((e) => [e.productName, e.recipes.map((r) => r.name)]),
+    );
+  }
+
+  async function sourceRows() {
+    const { results } = await env.DB.prepare(
+      "SELECT * FROM list_entry_sources",
+    ).all();
+    return results;
+  }
+
+  it("adds a new entry with the recipe as its source", async () => {
+    const lait = await given("Lait");
+    const crepes = await givenRecipe("Crêpes", false);
+
+    const result = await addEntry(env.DB, lait.id, null, NOW, crepes);
+
+    const recipes = [{ id: crepes, name: "Crêpes" }];
+    expect(result).toMatchObject({
+      ok: true,
+      created: true,
+      entry: { productName: "Lait", recipes },
+    });
+    expect((await listEntries(env.DB))[0].recipes).toEqual(recipes);
+  });
+
+  it("gives the source to the variant's entry, not to the plain one", async () => {
+    const olives = await given("Olives", ["kalamata"]);
+    const salade = await givenRecipe("Salade");
+    await added(olives.id);
+
+    await addEntry(env.DB, olives.id, olives.variants[0].id, NOW, salade);
+
+    expect(
+      (await listEntries(env.DB)).map((e) => [e.variantName, e.recipes]),
+    ).toEqual([
+      [null, []],
+      ["kalamata", [{ id: salade, name: "Salade" }]],
+    ]);
+  });
+
+  it("adds its name to an entry that was added by hand", async () => {
+    const lait = await given("Lait");
+    const id = await added(lait.id);
+    const crepes = await givenRecipe("Crêpes");
+
+    const result = await addEntry(env.DB, lait.id, null, LATER, crepes);
+
+    expect(result).toMatchObject({ ok: true, created: false, entry: { id } });
+    expect(await sources()).toEqual({ Lait: ["Crêpes"] });
+  });
+
+  it("takes an entry out of the cart, and adds its name", async () => {
+    const lait = await given("Lait");
+    await setInCart(env.DB, await added(lait.id), true, NOW);
+    const crepes = await givenRecipe("Crêpes");
+
+    await addEntry(env.DB, lait.id, null, LATER, crepes);
+
+    expect(await shown()).toEqual(["Lait"]);
+    expect(await sources()).toEqual({ Lait: ["Crêpes"] });
+  });
+
+  it("changes nothing the second time, the date included", async () => {
+    const lait = await given("Lait");
+    const crepes = await givenRecipe("Crêpes");
+    await addEntry(env.DB, lait.id, null, NOW, crepes);
+    const before = await sourceRows();
+
+    const again = await addEntry(env.DB, lait.id, null, LATER, crepes);
+
+    expect(again).toMatchObject({ ok: true, created: false });
+    expect(before).toMatchObject([{ recipe_id: crepes, created_at: NOW }]);
+    expect(await sourceRows()).toEqual(before);
+  });
+
+  it("gives the recipes in the order in which they came", async () => {
+    const lait = await given("Lait");
+    const tarte = await givenRecipe("Tarte");
+    const crepes = await givenRecipe("Crêpes");
+
+    await addEntry(env.DB, lait.id, null, NOW, tarte);
+    const last = await addEntry(env.DB, lait.id, null, LATER, crepes);
+
+    expect(await sources()).toEqual({ Lait: ["Tarte", "Crêpes"] });
+    expect(last.ok && last.entry.recipes.map((r) => r.name)).toEqual([
+      "Tarte",
+      "Crêpes",
+    ]);
+  });
+
+  it("gives recipes of the same moment in alphabetical order", async () => {
+    const lait = await given("Lait");
+    // By their bytes, "Éclairs" would come after "Tarte".
+    for (const name of ["Tarte", "Éclairs", "Crêpes"]) {
+      await addEntry(env.DB, lait.id, null, NOW, await givenRecipe(name));
+    }
+
+    expect(await sources()).toEqual({ Lait: ["Crêpes", "Éclairs", "Tarte"] });
+  });
+
+  it("refuses an unknown recipe, and changes nothing", async () => {
+    const lait = await given("Lait");
+    const pain = await given("Pain");
+    const oeufs = await given("Œufs");
+    await added(pain.id);
+    await setInCart(env.DB, await added(oeufs.id), true, NOW);
+    const before = await listEntries(env.DB);
+
+    // A new pair, a pair on the list, and a pair in the cart.
+    for (const product of [lait, pain, oeufs]) {
+      expect(
+        await addEntry(env.DB, product.id, null, LATER, crypto.randomUUID()),
+        product.name,
+      ).toEqual({ ok: false, reason: "not-found" });
+    }
+
+    expect(await listEntries(env.DB)).toEqual(before);
+    expect(await sourceRows()).toEqual([]);
+  });
+
+  it("refuses an unknown product or another product's variant", async () => {
+    const olives = await given("Olives", ["kalamata"]);
+    const lait = await given("Lait");
+    const crepes = await givenRecipe("Crêpes");
+
+    for (const [productId, variantId] of [
+      [crypto.randomUUID(), null],
+      [lait.id, olives.variants[0].id],
+    ] as const) {
+      expect(await addEntry(env.DB, productId, variantId, NOW, crepes)).toEqual(
+        { ok: false, reason: "not-found" },
+      );
+    }
+
+    expect(await shown()).toEqual([]);
+    expect(await sourceRows()).toEqual([]);
+  });
+
+  it("keeps the sources when the entry goes into the cart and comes out", async () => {
+    const lait = await given("Lait");
+    const crepes = await givenRecipe("Crêpes");
+    await addEntry(env.DB, lait.id, null, NOW, crepes);
+    const [{ id }] = await listEntries(env.DB);
+
+    await setInCart(env.DB, id, true, NOW);
+    expect(await sources()).toEqual({ Lait: ["Crêpes"] });
+    await setInCart(env.DB, id, false, LATER);
+    expect(await sources()).toEqual({ Lait: ["Crêpes"] });
+    // By hand on /liste: no recipe is added, and none goes away.
+    await setInCart(env.DB, id, true, LATER);
+    await added(lait.id, null, EVEN_LATER);
+    expect(await sources()).toEqual({ Lait: ["Crêpes"] });
+  });
+
+  it("forgets the sources when the entry leaves the list", async () => {
+    const lait = await given("Lait");
+    const pain = await given("Pain");
+    const crepes = await givenRecipe("Crêpes");
+    await addEntry(env.DB, lait.id, null, NOW, crepes);
+    await addEntry(env.DB, pain.id, null, NOW, crepes);
+    const laitId = (await listEntries(env.DB)).find(
+      (e) => e.productId === lait.id,
+    )!.id;
+
+    await setInCart(env.DB, laitId, true, NOW);
+    await clearCart(env.DB, [laitId]);
+    expect(await sourceRows()).toHaveLength(1);
+    await deleteProduct(env.DB, pain.id);
+    expect(await sourceRows()).toEqual([]);
+
+    await added(lait.id);
+    expect(await sources()).toEqual({ Lait: [] });
   });
 });
 
@@ -326,29 +521,5 @@ describe("clearCart", () => {
   it("ignores unknown ids and an empty list", async () => {
     expect(await clearCart(env.DB, [crypto.randomUUID()])).toBe(0);
     expect(await clearCart(env.DB, [])).toBe(0);
-  });
-});
-
-describe("entryKeys", () => {
-  it("lists each (product, variant) pair on the list and its cart state", async () => {
-    const olives = await given("Olives", ["kalamata"]);
-    const lait = await given("Lait");
-    await added(olives.id, olives.variants[0].id);
-    const laitId = await added(lait.id);
-    await setInCart(env.DB, laitId, true, NOW);
-
-    const keys = await entryKeys(env.DB);
-
-    expect(keys).toHaveLength(2);
-    expect(keys).toEqual(
-      expect.arrayContaining([
-        {
-          productId: olives.id,
-          variantId: olives.variants[0].id,
-          inCart: false,
-        },
-        { productId: lait.id, variantId: null, inCart: true },
-      ]),
-    );
   });
 });

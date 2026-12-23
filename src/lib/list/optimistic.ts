@@ -60,6 +60,7 @@ export function addPair(
     variantName: variant?.name ?? null,
     inCart: false,
     position: product.position,
+    recipes: [],
   };
   return [...inStoreOrder(toBuy(entries), added, catalog), ...cart(entries)];
 }

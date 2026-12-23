@@ -14,6 +14,11 @@ export interface ListEntry {
    * so the phone can put an entry back in its place before the server says.
    */
   position: string;
+  /**
+   * The recipes that added it, the first one first. Empty when the owner
+   * added it on /liste.
+   */
+  recipes: { id: string; name: string }[];
 }
 
 /** A catalog product as the list's search needs it. */

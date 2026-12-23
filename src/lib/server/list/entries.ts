@@ -1,7 +1,8 @@
 // The shopping list's entries (spec/SPEC-shopping-list.md): one per
 // (product, variant) pair, enforced by the list_entries_pair index.
-// `recipes` adds entries through addEntry. `catalog-import` doesn't: it
-// inserts its entries in its SQL file, on an empty list.
+// A recipe adds entries through addEntry too, and is then one of the entry's
+// sources (spec/SPEC-recipes.md). `catalog-import` doesn't: it inserts its
+// entries in its SQL file, on an empty list.
 import type { ListEntry } from "../../list/types";
 import { VARIANT_ORDER } from "../catalog/positions";
 
@@ -31,14 +32,26 @@ const ENTRY_COLUMNS = `
 const SAME_PAIR =
   "product_id = ?1 AND COALESCE(variant_id, '') = COALESCE(?2, '')";
 
+/** True when `param` is null (no recipe asks) or the id of a recipe. */
+const recipeIsKnown = (param: string) =>
+  `(${param} IS NULL OR EXISTS (SELECT 1 FROM recipes WHERE id = ${param}))`;
+
+// The recipes that added the entries. Rows, not one aggregate per entry: an
+// aggregate with an ORDER BY needs a newer SQLite than D1 may have.
+const SOURCES = `
+  SELECT s.list_entry_id, r.id, r.name
+  FROM list_entry_sources s
+  JOIN recipes r ON r.id = s.recipe_id`;
+const SOURCE_ORDER = "s.created_at, r.name_key, r.id";
+
 /**
  * The list as it's shown: first what's left to buy, in the store order
  * (each product's plain entry, then its variants in their order); then the
  * cart, the most recently put in first.
  */
 export async function listEntries(db: D1Database): Promise<ListEntry[]> {
-  const { results } = await db
-    .prepare(
+  const [entries, sources] = await db.batch<Record<string, unknown>>([
+    db.prepare(
       `SELECT ${ENTRY_COLUMNS}
        ORDER BY
          e.in_cart,
@@ -47,9 +60,11 @@ export async function listEntries(db: D1Database): Promise<ListEntry[]> {
          e.variant_id IS NOT NULL,
          v.rank,
          e.id`,
-    )
-    .all<Record<string, unknown>>();
-  return results.map(toEntry);
+    ),
+    db.prepare(`${SOURCES} ORDER BY ${SOURCE_ORDER}`),
+  ]);
+  const byEntry = Map.groupBy(sources.results, (row) => row.list_entry_id);
+  return entries.results.map((row) => toEntry(row, byEntry.get(row.id) ?? []));
 }
 
 /**
@@ -58,14 +73,21 @@ export async function listEntries(db: D1Database): Promise<ListEntry[]> {
  * isn't one of this product's, gives "not-found". One batch, so a product or
  * variant deleted meanwhile can't half-succeed, and a pair added by another
  * request at the same moment is just "already there".
+ *
+ * With `recipeId`, that recipe also becomes a source of the entry, unless it
+ * is one already. An unknown recipe gives "not-found" and changes nothing.
+ * Whether the recipe contains the pair isn't checked.
  */
 export async function addEntry(
   db: D1Database,
   productId: string,
   variantId: string | null,
   now: number,
+  recipeId: string | null = null,
 ): Promise<AddEntryResult> {
-  const [inserted, , found] = await db.batch<Record<string, unknown>>([
+  const [inserted, , , found, sources] = await db.batch<
+    Record<string, unknown>
+  >([
     db
       .prepare(
         `INSERT INTO list_entries (id, product_id, variant_id, created_at)
@@ -74,25 +96,47 @@ export async function addEntry(
            AND (?2 IS NULL OR EXISTS (
              SELECT 1 FROM product_variants v
              WHERE v.id = ?2 AND v.product_id = p.id))
+           AND ${recipeIsKnown("?5")}
          ON CONFLICT DO NOTHING`,
       )
-      .bind(productId, variantId, crypto.randomUUID(), now),
+      .bind(productId, variantId, crypto.randomUUID(), now, recipeId),
     db
       .prepare(
         `UPDATE list_entries SET in_cart = 0, checked_at = NULL
-         WHERE ${SAME_PAIR} AND in_cart = 1`,
+         WHERE ${SAME_PAIR} AND in_cart = 1 AND ${recipeIsKnown("?3")}`,
       )
-      .bind(productId, variantId),
+      .bind(productId, variantId, recipeId),
+    // No row without a recipe: `r.id = NULL` is never true.
+    db
+      .prepare(
+        `INSERT INTO list_entry_sources (list_entry_id, recipe_id, created_at)
+         SELECT e.id, r.id, ?4 FROM list_entries e JOIN recipes r ON r.id = ?3
+         WHERE ${SAME_PAIR}
+         ON CONFLICT DO NOTHING`,
+      )
+      .bind(productId, variantId, recipeId, now),
     db
       .prepare(
         `SELECT ${ENTRY_COLUMNS}
-         WHERE e.id = (SELECT id FROM list_entries WHERE ${SAME_PAIR})`,
+         WHERE e.id = (SELECT id FROM list_entries WHERE ${SAME_PAIR})
+           AND ${recipeIsKnown("?3")}`,
+      )
+      .bind(productId, variantId, recipeId),
+    db
+      .prepare(
+        `${SOURCES}
+         WHERE s.list_entry_id = (SELECT id FROM list_entries WHERE ${SAME_PAIR})
+         ORDER BY ${SOURCE_ORDER}`,
       )
       .bind(productId, variantId),
   ]);
   const row = found.results[0];
   if (!row) return { ok: false, reason: "not-found" };
-  return { ok: true, entry: toEntry(row), created: inserted.meta.changes > 0 };
+  return {
+    ok: true,
+    entry: toEntry(row, sources.results),
+    created: inserted.meta.changes > 0,
+  };
 }
 
 /**
@@ -144,21 +188,11 @@ export async function clearCart(
   return result.meta.changes;
 }
 
-/** Each pair on the list and whether it's in the cart (for recipe pages). */
-export async function entryKeys(
-  db: D1Database,
-): Promise<{ productId: string; variantId: string | null; inCart: boolean }[]> {
-  const { results } = await db
-    .prepare("SELECT product_id, variant_id, in_cart FROM list_entries")
-    .all<Record<string, unknown>>();
-  return results.map((row) => ({
-    productId: row.product_id as string,
-    variantId: (row.variant_id as string | null) ?? null,
-    inCart: row.in_cart === 1,
-  }));
-}
-
-function toEntry(row: Record<string, unknown>): ListEntry {
+/** `sources` are the rows of SOURCES for this entry, in order. */
+function toEntry(
+  row: Record<string, unknown>,
+  sources: Record<string, unknown>[],
+): ListEntry {
   return {
     id: row.id as string,
     productId: row.product_id as string,
@@ -167,5 +201,9 @@ function toEntry(row: Record<string, unknown>): ListEntry {
     variantName: (row.variant_name as string | null) ?? null,
     inCart: row.in_cart === 1,
     position: row.position as string,
+    recipes: sources.map((source) => ({
+      id: source.id as string,
+      name: source.name as string,
+    })),
   };
 }

@@ -1,6 +1,7 @@
 import { applyD1Migrations } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
+import { nameKey } from "../../src/lib/normalize";
 import {
   createProduct,
   getProduct,
@@ -11,6 +12,7 @@ import {
   handleAddEntry,
   handleClearCart,
   handleCreateProduct,
+  handleGetEntries,
   handleGetList,
   handleMove,
   handleSetInCart,
@@ -28,6 +30,7 @@ const JSON_TYPE = { "Content-Type": "application/json" };
 beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   await env.DB.batch([
+    env.DB.prepare("DELETE FROM recipes"),
     env.DB.prepare("DELETE FROM list_entries"),
     env.DB.prepare("DELETE FROM product_variants"),
     env.DB.prepare("DELETE FROM products"),
@@ -42,6 +45,18 @@ async function given(name: string, variants: string[] = []): Promise<Product> {
     if (!added.ok) throw new Error(`setup: couldn't add ${variant}`);
   }
   return (await getProduct(env.DB, created.product.id))!;
+}
+
+/** A recipe, a draft unless said otherwise. Returns its id. */
+async function givenRecipe(name: string, draft = true): Promise<string> {
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO recipes (id, slug, name, name_key, draft, created_at, updated_at)
+     VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?5)`,
+  )
+    .bind(id, name, nameKey(name), draft ? 1 : 0, NOW)
+    .run();
+  return id;
 }
 
 function post(
@@ -107,6 +122,58 @@ describe("POST /api/liste/entrees", () => {
 
     expect(response.status).toBe(200);
     expect(await listEntries(env.DB)).toHaveLength(1);
+  });
+
+  it("adds the recipe that asks for it, and names it in the answer", async () => {
+    const lait = await given("Lait");
+    const crepes = await givenRecipe("Crêpes");
+
+    const response = await add({
+      productId: lait.id,
+      variantId: null,
+      recipeId: crepes,
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      entries: [
+        { productName: "Lait", recipes: [{ id: crepes, name: "Crêpes" }] },
+      ],
+    });
+  });
+
+  it("answers 404 for an unknown recipe, and adds nothing", async () => {
+    const lait = await given("Lait");
+
+    const response = await add({
+      productId: lait.id,
+      variantId: null,
+      recipeId: crypto.randomUUID(),
+    });
+
+    expect(response.status).toBe(404);
+    expect(await listEntries(env.DB)).toEqual([]);
+  });
+
+  // A real product, so that only the recipeId can be what is refused.
+  it.each([
+    ["null", null],
+    ["a number", 42],
+    ["an empty text", ""],
+    ["a text with spaces", "a b"],
+    ["a text that is too long", "a".repeat(65)],
+    ["a list", ["abc"]],
+  ])("answers 400 for %s as recipeId", async (_, recipeId) => {
+    const lait = await given("Lait");
+
+    const response = await add({
+      productId: lait.id,
+      variantId: null,
+      recipeId,
+    });
+
+    expect(response.status).toBe(400);
+    expect(await listEntries(env.DB)).toEqual([]);
   });
 
   it("answers 404 for an unknown product", async () => {
@@ -444,5 +511,69 @@ describe("GET /api/liste", () => {
     const { catalog, entries } = await listState(env.DB);
     expect(catalog.map((p) => p.name)).toEqual(["Lait", "Olives"]);
     expect(entries.map((e) => e.variantName)).toEqual(["kalamata"]);
+  });
+});
+
+describe("GET /api/liste/entrees", () => {
+  it("answers with the list, and without the catalog", async () => {
+    const lait = await given("Lait");
+    await addEntry(env.DB, lait.id, null, NOW, await givenRecipe("Crêpes"));
+
+    const response = await handleGetEntries(env.DB);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      entries: await listEntries(env.DB),
+    });
+  });
+});
+
+describe("the recipes of an entry", () => {
+  it("are in every answer with entries", async () => {
+    const lait = await given("Lait");
+    const pain = await given("Pain");
+    const crepes = await givenRecipe("Crêpes");
+    await addEntry(env.DB, lait.id, null, NOW, crepes);
+    const [{ id }] = await listEntries(env.DB);
+
+    const answers: [string, () => Promise<Response>][] = [
+      ["the list", () => handleGetList(env.DB)],
+      ["the entries", () => handleGetEntries(env.DB)],
+      [
+        "an addition",
+        () =>
+          handleAddEntry(
+            post("", { productId: pain.id, variantId: null }),
+            env.DB,
+            NOW,
+          ),
+      ],
+      [
+        "a new product",
+        () => handleCreateProduct(post("", { name: "Œufs" }), env.DB, NOW),
+      ],
+      [
+        "a move",
+        () =>
+          handleMove(
+            post("", { productId: pain.id, after: null, before: lait.id }),
+            env.DB,
+            NOW,
+          ),
+      ],
+      [
+        "the cart",
+        () => handleSetInCart(post("", { inCart: true }), env.DB, id, NOW),
+      ],
+      ["an emptied cart", () => handleClearCart(post("", { ids: [] }), env.DB)],
+    ];
+    for (const [name, answer] of answers) {
+      const { entries } = (await (await answer()).json()) as {
+        entries: { id: string; recipes: unknown }[];
+      };
+      expect(entries.find((e) => e.id === id)?.recipes, name).toEqual([
+        { id: crepes, name: "Crêpes" },
+      ]);
+    }
   });
 });

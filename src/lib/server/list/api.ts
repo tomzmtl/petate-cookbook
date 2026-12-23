@@ -14,6 +14,14 @@ export async function handleGetList(db: D1Database): Promise<Response> {
   return json(200, await listState(db));
 }
 
+/**
+ * GET /api/liste/entrees: the list without the catalog, which a recipe page
+ * doesn't need.
+ */
+export async function handleGetEntries(db: D1Database): Promise<Response> {
+  return json(200, { entries: await listEntries(db) });
+}
+
 /** The list and the catalog its search needs: what /liste starts from. */
 export async function listState(db: D1Database): Promise<ListState> {
   const [entries, products] = await Promise.all([
@@ -51,7 +59,11 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** POST /api/liste/entrees `{ productId, variantId | null }`: adds the pair. */
+/**
+ * POST /api/liste/entrees `{ productId, variantId | null, recipeId? }`: adds
+ * the pair. A recipe page sends its recipe, which becomes a source of the
+ * entry; /liste leaves `recipeId` out. Null isn't accepted for it.
+ */
 export async function handleAddEntry(
   request: Request,
   db: D1Database,
@@ -64,8 +76,18 @@ export async function handleAddEntry(
     return json(400, { error: "bad-request" });
   }
   if (!isIdOrNull(body.variantId)) return json(400, { error: "bad-request" });
+  const { recipeId } = body; // undefined only when the body doesn't have it
+  if (recipeId !== undefined && !isId(recipeId)) {
+    return json(400, { error: "bad-request" });
+  }
 
-  const result = await addEntry(db, body.productId, body.variantId, now);
+  const result = await addEntry(
+    db,
+    body.productId,
+    body.variantId,
+    now,
+    recipeId,
+  );
   if (!result.ok) return json(404, { error: "not-found" });
   return json(200, { entries: await listEntries(db) });
 }

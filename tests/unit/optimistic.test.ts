@@ -38,6 +38,7 @@ function entry(
     variantName: product.variants.find((v) => v.id === variantId)?.name ?? null,
     inCart,
     position: product.position,
+    recipes: [],
   };
 }
 
@@ -96,6 +97,18 @@ describe("setPairInCart", () => {
     ]);
   });
 
+  it("keeps the recipes of an entry, into the cart and out of it", () => {
+    const recipes = [{ id: "r1", name: "Crêpes" }];
+    const entries = [{ ...entry("lait"), recipes }, entry("pain")];
+    const key = pairKey("lait", null);
+
+    const inCart = setPairInCart(entries, key, true, CATALOG);
+    const out = setPairInCart(inCart, key, false, CATALOG);
+
+    expect(inCart.map((e) => e.recipes)).toEqual([[], recipes]);
+    expect(out.map((e) => e.recipes)).toEqual([recipes, []]);
+  });
+
   it("changes nothing for a pair that isn't there", () => {
     const entries = [entry("lait")];
 
@@ -117,6 +130,7 @@ describe("addPair", () => {
       variantId: "vertes",
       inCart: false,
       position: "b",
+      recipes: [],
     });
   });
 
