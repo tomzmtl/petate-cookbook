@@ -6,7 +6,7 @@
 import type { ListState } from "../../list/types";
 import { refusalMessage } from "../catalog/forms";
 import { createProduct, listProducts, moveProduct } from "../catalog/products";
-import { json, readJson } from "../json";
+import { isId, isIdOrNull, isObject, json, readJson } from "../json";
 import { addEntry, clearCart, listEntries, setInCart } from "./entries";
 
 /** GET /api/liste: what /liste starts from, to refresh it. */
@@ -37,26 +37,6 @@ export async function listState(db: D1Database): Promise<ListState> {
       variants,
     })),
   };
-}
-
-// Product and variant ids are UUIDs (apisserie's are kept on import). This
-// only rejects what can't be an id; the database decides if it exists.
-const ID = /^[A-Za-z0-9-]{1,64}$/;
-
-function isId(value: unknown): value is string {
-  return typeof value === "string" && ID.test(value);
-}
-
-/**
- * An id, or null where the field may be empty (no variant, or no neighbour
- * at that end of the list). Absent isn't allowed: the client says which.
- */
-function isIdOrNull(value: unknown): value is string | null {
-  return value === null || isId(value);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

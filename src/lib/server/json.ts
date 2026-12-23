@@ -1,4 +1,4 @@
-// Reads and writes the small JSON bodies of the shopping list's API.
+// Reads, checks and writes the JSON bodies of the private APIs.
 import { MAX_FORM_BYTES, readUpTo } from "./form";
 
 const JSON_TYPE = "application/json";
@@ -34,4 +34,24 @@ export function json(status: number, body: unknown): Response {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8" },
   });
+}
+
+// Ids are UUIDs (apisserie's are kept on import). This only rejects what can't
+// be an id; the database decides if it exists.
+const ID = /^[A-Za-z0-9-]{1,64}$/;
+
+export function isId(value: unknown): value is string {
+  return typeof value === "string" && ID.test(value);
+}
+
+/**
+ * An id, or null where the field may be empty (no variant, or no neighbour
+ * at that end of the list). Absent isn't allowed: the client says which.
+ */
+export function isIdOrNull(value: unknown): value is string | null {
+  return value === null || isId(value);
+}
+
+export function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

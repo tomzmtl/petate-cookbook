@@ -32,8 +32,8 @@ async function tamperedCookie(): Promise<string> {
 /** The addresses that everybody can read, and nobody can post to. */
 const PUBLIC_PAGES = ["/", "/recettes/tarte"];
 
-/** Every route of the list's API, with the methods that it has. */
-const LIST_API: [method: string, path: string][] = [
+/** Every route of the private JSON APIs, with the methods that it has. */
+const PRIVATE_API: [method: string, path: string][] = [
   ["GET", "/api/liste"],
   ["GET", "/api/liste/entrees"],
   ["POST", "/api/liste/entrees"],
@@ -41,6 +41,8 @@ const LIST_API: [method: string, path: string][] = [
   ["POST", "/api/liste/deplacer"],
   ["POST", "/api/liste/produits"],
   ["POST", "/api/liste/vider"],
+  ["POST", "/api/recettes/abc"],
+  ["POST", "/api/recettes/abc/supprimer"],
 ];
 
 describe("signed out", () => {
@@ -65,7 +67,7 @@ describe("signed out", () => {
     expect(response.status).toBe(401);
   });
 
-  it.each(LIST_API)(
+  it.each(PRIVATE_API)(
     "answers %s %s with 401, never a redirect",
     async (method, path) => {
       const request = new Request(SITE + path, {
@@ -189,7 +191,7 @@ describe("requests other than GET, HEAD and OPTIONS", () => {
     expect(response.status).toBe(200);
   });
 
-  it.each(LIST_API.filter(([method]) => method === "POST"))(
+  it.each(PRIVATE_API.filter(([method]) => method === "POST"))(
     "rejects a JSON %s to %s from another site",
     async (method, path) => {
       const request = new Request(SITE + path, {
