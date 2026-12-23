@@ -1,9 +1,104 @@
 ---
+// Public, for reading only (src/lib/server/auth/routes.ts). The list of the
+// recipes (spec/SPEC-recipes.md). The signed-in owner also gets the drafts and
+// the links to the private pages; the public response has no trace of either,
+// not even in a class name or a comment. Zero JS.
+import { env } from "cloudflare:workers";
 import Base from "../layouts/Base.astro";
+import { listRecipes } from "../lib/server/recipes/recipes";
+
+const { signedIn } = Astro.locals;
+const recipes = await listRecipes(env.DB, { drafts: signedIn });
 ---
 
 <Base title="Les recettes de Petate">
   <main>
+    {signedIn && (
+      <nav>
+        <a href="/liste">Liste</a>
+        <a href="/inventaire">Inventaire</a>
+      </nav>
+    )}
     <h1>Les recettes de Petate</h1>
+
+    {recipes.length === 0 ? (
+      <p>Aucune recette pour le moment.</p>
+    ) : (
+      <ul class="recipes">
+        {recipes.map((recipe) => (
+          <li>
+            <a href={`/recettes/${recipe.slug}`}>{recipe.name}</a>
+            {recipe.draft && <span class="mark">Brouillon</span>}
+          </li>
+        ))}
+      </ul>
+    )}
+
+    {!signedIn && (
+      <p class="sign-in">
+        <a href="/connexion?next=/">Connexion</a>
+      </p>
+    )}
   </main>
 </Base>
+
+<style>
+  main {
+    --line: #e6dfd2;
+    --muted: #6b6358;
+    max-width: 40rem;
+  }
+
+  /* Each link is a large touch target, as the buttons are. */
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: calc(var(--space) * 1.5);
+  }
+
+  .recipes {
+    list-style: none;
+    margin: var(--space) 0 0;
+    padding: 0;
+  }
+
+  .recipes li {
+    display: flex;
+    align-items: center;
+    gap: var(--space);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .recipes a {
+    flex: 1;
+    padding: 0.25rem 0;
+    box-sizing: border-box;
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .mark {
+    flex: none;
+    padding: 0 0.6em;
+    border: 1px solid var(--muted);
+    border-radius: 999px;
+    font-size: 0.875rem;
+    color: var(--muted);
+  }
+
+  .sign-in {
+    margin-top: calc(var(--space) * 2);
+    font-size: 0.875rem;
+  }
+
+  .sign-in a {
+    color: var(--muted);
+  }
+</style>

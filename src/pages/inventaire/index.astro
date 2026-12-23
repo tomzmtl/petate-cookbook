@@ -60,8 +60,9 @@ const offerCreate = canCreate(
 
 <Base title="Inventaire">
   <main>
-    <p>
+    <p class="links">
       <a href="/liste">← Liste</a>
+      <a href="/">Recettes</a>
     </p>
     <h1>Inventaire</h1>
 
@@ -142,6 +143,11 @@ const offerCreate = canCreate(
 <style>
   main {
     max-width: 40rem;
+  }
+
+  .links {
+    display: flex;
+    gap: calc(var(--space) * 1.5);
   }
 
   /* A long « Créer » label goes to its own line rather than squeezing
