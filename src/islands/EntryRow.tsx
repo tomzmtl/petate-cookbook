@@ -4,6 +4,7 @@
 // drag, and scrolling works everywhere else.
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { itemName } from "../lib/list/name";
 import type { ListEntry } from "../lib/list/types";
 
 interface Props {
@@ -61,7 +62,5 @@ function TapButton({ entry, onTap }: Props) {
 
 /** "Olives · kalamata", or just "Olives". */
 export function label(entry: ListEntry): string {
-  return entry.variantName
-    ? `${entry.productName} · ${entry.variantName}`
-    : entry.productName;
+  return itemName(entry.productName, entry.variantName);
 }
