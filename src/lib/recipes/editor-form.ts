@@ -442,9 +442,8 @@ const OTHER_TEXTS: Partial<
  * a public recipe with no ingredient or no step, and what the page can't send.
  */
 export function problemText({ field, reason }: Problem): string | null {
-  if (reason === "too-long" && field !== "quantity" && field !== "variant") {
-    return TOO_LONG(LIMITS[field]);
-  }
+  const limit = (LIMITS as Partial<Record<string, number>>)[field];
+  if (reason === "too-long" && limit !== undefined) return TOO_LONG(limit);
   return OTHER_TEXTS[`${field} ${reason}`] ?? null;
 }
 
