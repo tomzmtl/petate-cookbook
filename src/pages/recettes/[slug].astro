@@ -5,13 +5,16 @@
 // has no trace of these: an address that the public may not open answers exactly
 // as one that doesn't exist. This page writes only what is in the view.
 import { env } from "cloudflare:workers";
+import Mark from "../../components/Mark.astro";
 import MouseOnly from "../../components/MouseOnly.astro";
 import PageTop from "../../components/PageTop.astro";
 import Base from "../../layouts/Base.astro";
 import { listEntries } from "../../lib/server/list/entries";
-import { controlName, controlText } from "../../lib/recipes/control";
+import { basket, check, checkCircle, plus } from "../../lib/icons";
+import { controlName } from "../../lib/recipes/control";
 import { getRecipe } from "../../lib/server/recipes/recipes";
 import { recipeView } from "../../lib/server/recipes/view";
+import addToList from "../../styles/add-to-list.css?inline";
 import "../../styles/recette.css";
 
 const { signedIn } = Astro.locals;
@@ -26,6 +29,8 @@ const hasLines = view !== null && view.lines.length > 0;
 // Never for the public: the view has no control then.
 const hasControls = view !== null && view.lines.some((line) => line.control);
 const hasSteps = view !== null && view.steps.length > 0;
+// The icon of each state of "add to list". Only a page with controls has them.
+const icons = { absent: plus, listed: checkCircle, added: check, cart: basket };
 ---
 
 <Base title={view ? view.name : "Recette introuvable"}>
@@ -45,103 +50,131 @@ const hasSteps = view !== null && view.steps.length > 0;
   </PageTop>
   {view ? (
     <main class="recipe">
-      <header>
-        <h1>{view.name}</h1>
-        {view.draft && <span class="mark">Brouillon</span>}
-      </header>
+      {view.draft && <Mark />}
+      {hasControls && <style is:inline set:html={addToList} />}
+      <div class="card">
+        <h1>
+          {view.name}
+          {view.draft && <span class="mark">Brouillon</span>}
+        </h1>
 
-      <div class:list={["parts", { both: hasLines && hasSteps }]}>
-        {hasLines && (
-          <section
-            class="ingredients"
-            aria-labelledby="ingredients"
-            data-recipe={hasControls ? view.recipeId : null}
-          >
-            <div class="heading">
-              <h2 id="ingredients">
-                Ingrédients
-                <span class="factor" hidden>
-                  {" "}
-                  ×2
-                </span>
-              </h2>
-              {/* Disabled until recipe-double.ts runs. */}
-              {view.hasQuantity && (
-                <button
-                  type="button"
-                  class="double"
-                  aria-pressed="false"
-                  disabled
-                >
-                  ×2
-                </button>
-              )}
-            </div>
-            <ul role="list">
-              {view.lines.map(({ quantity, name, note, control }) => (
-                <li>
-                  <span class="line">
-                    {quantity && (
-                      <>
-                        <span class="quantity" data-other={quantity.twice}>
-                          {quantity.once}
-                        </span>
-                        {" · "}
-                      </>
-                    )}
-                    {name}
-                    {note && <span class="note">, {note}</span>}
+        <div class:list={["parts", { both: hasLines && hasSteps }]}>
+          {hasLines && (
+            <section
+              class="ingredients"
+              aria-labelledby="ingredients"
+              data-recipe={hasControls ? view.recipeId : null}
+            >
+              <div class="heading">
+                <h2 id="ingredients">
+                  Ingrédients
+                  <span class="factor" hidden>
+                    {" "}
+                    ×2
                   </span>
-                  {/* One of the two is hidden. recipe-list.ts exchanges them,
-                      and enables the button. */}
-                  {control && (
-                    <div
-                      class="action"
-                      data-product={control.productId}
-                      data-variant={control.variantId}
-                      data-name={control.name}
-                      data-state={control.state}
-                    >
-                      <button
-                        type="button"
-                        aria-label={controlName(control.state, control.name)}
-                        hidden={control.state === "added"}
-                        disabled
-                      >
-                        {controlText(control.state)}
-                      </button>
-                      <span tabindex="-1" hidden={control.state !== "added"}>
-                        {controlText("added")}
-                        <span class="visually-hidden"> : {control.name}</span>
+                </h2>
+                {/* Disabled until recipe-double.ts runs. */}
+                {view.hasQuantity && (
+                  <button
+                    type="button"
+                    class="double"
+                    aria-pressed="false"
+                    disabled
+                  >
+                    ×2
+                  </button>
+                )}
+              </div>
+              <ul role="list">
+                {view.lines.map(({ quantity, name, note, control }) => (
+                  <li class="row">
+                    <span class="line">
+                      {quantity && (
+                        <>
+                          <span class="quantity" data-other={quantity.twice}>
+                            {quantity.once}
+                          </span>
+                          <span class="visually-hidden"> · </span>
+                        </>
+                      )}
+                      <span class="name">
+                        {name}
+                        {note && <span class="note">, {note}</span>}
                       </span>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {hasControls && (
-              <>
-                <p class="visually-hidden" role="status"></p>
-                <p class="error" role="alert"></p>
-              </>
-            )}
-          </section>
-        )}
-        {hasSteps && (
-          <section class="steps" aria-labelledby="steps">
-            <h2 id="steps">Préparation</h2>
-            <ol>
-              {view.steps.map((step) => (
-                <li>{step}</li>
-              ))}
-            </ol>
-          </section>
-        )}
+                    </span>
+                    {/* One of the two is hidden. recipe-list.ts exchanges them,
+                      and enables the button. */}
+                    {control && (
+                      <div
+                        class="action"
+                        data-product={control.productId}
+                        data-variant={control.variantId}
+                        data-name={control.name}
+                        data-state={control.state}
+                      >
+                        <button
+                          type="button"
+                          class="icon-button"
+                          aria-label={controlName(control.state, control.name)}
+                          hidden={control.state === "added"}
+                          disabled
+                        >
+                          <svg class="icon" aria-hidden="true">
+                            <use
+                              href={`#add-${control.state === "added" ? "absent" : control.state}`}
+                            />
+                          </svg>
+                        </button>
+                        <span tabindex="-1" hidden={control.state !== "added"}>
+                          <svg class="icon" aria-hidden="true">
+                            <use href="#add-added" />
+                          </svg>
+                          <span class="visually-hidden">
+                            {controlName("added", control.name)}
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {hasControls && (
+                <>
+                  <svg class="symbols" aria-hidden="true">
+                    {Object.entries(icons).map(([state, shape]) => (
+                      <symbol
+                        id={`add-${state}`}
+                        viewBox="0 0 24 24"
+                        set:html={shape}
+                      />
+                    ))}
+                  </svg>
+                  <p class="visually-hidden" role="status"></p>
+                  <p class="error" role="alert"></p>
+                </>
+              )}
+            </section>
+          )}
+          {hasSteps && (
+            <section class="steps" aria-labelledby="steps">
+              <h2 id="steps">Préparation</h2>
+              <ol role="list">
+                {view.steps.map((step) => (
+                  <li>
+                    <span class="step">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </div>
       </div>
     </main>
   ) : (
     <main class="recipe">
-      <h1>Recette introuvable</h1>
+      <div class="card">
+        <h1>Recette introuvable</h1>
+      </div>
     </main>
   )}
 </Base>

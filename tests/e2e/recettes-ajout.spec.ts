@@ -121,15 +121,14 @@ function line(page: Page, text: string): Locator {
     .filter({ has: page.locator(".line", { hasText: text }) });
 }
 
-/** The text of a control when it is no button. */
-function plainText(one: Locator): Locator {
-  // The hidden button can have the same text.
-  return one.getByText("✓ Sur la liste").filter({ visible: true });
+/** The check mark of a control when it is no button. */
+function checkMark(one: Locator): Locator {
+  return one.locator(".action > span").filter({ visible: true });
 }
 
-/** "✓ Sur la liste" as plain text: this recipe is a source. */
+/** "✓ Sur la liste" for a screen reader, no button: this recipe is a source. */
 async function expectAdded(one: Locator) {
-  await expect(plainText(one)).toBeVisible();
+  await expect(checkMark(one)).toHaveText(/^✓ Sur la liste : /);
   await expect(one.getByRole("button")).toHaveCount(0);
 }
 
@@ -156,7 +155,6 @@ test.describe("ajouter à la liste", () => {
       line(page, "Épices mélangées").getByRole("button"),
     ).toHaveCount(0);
     const tomates = line(page, "Tomates du jardin").getByRole("button");
-    await expect(tomates).toHaveText("Ajouter");
     await expect(tomates).toHaveAccessibleName(
       "Ajouter Tomates fictives · en dés à la liste",
     );
@@ -197,7 +195,9 @@ test.describe("ajouter à la liste", () => {
     await open(page, MARMITE);
     const farine = line(page, "Farine fictive");
     const button = farine.getByRole("button");
-    await expect(button).toHaveText("✓ Sur la liste");
+    await expect(button).toHaveAccessibleName(
+      "✓ Sur la liste : Farine fictive. Ajouter cette recette",
+    );
 
     await button.click();
 
@@ -218,7 +218,9 @@ test.describe("ajouter à la liste", () => {
     });
     await open(page, SALADE);
     const olives = line(page, "Olives fictives · kalamata");
-    await expect(olives.getByRole("button")).toHaveText("✓ Sur la liste");
+    await expect(olives.getByRole("button")).toHaveAccessibleName(
+      "✓ Sur la liste : Olives fictives · kalamata. Ajouter cette recette",
+    );
 
     await olives.getByRole("button").click();
 
@@ -242,7 +244,9 @@ test.describe("ajouter à la liste", () => {
     await putInCart(page.request, baseURL!, FARINE);
     await open(page, MARMITE);
     const farine = line(page, "Farine fictive");
-    await expect(farine.getByRole("button")).toHaveText("Dans le panier");
+    await expect(farine.getByRole("button")).toHaveAccessibleName(
+      "Dans le panier : Farine fictive. Remettre sur la liste",
+    );
 
     await farine.getByRole("button").click();
 
@@ -319,15 +323,18 @@ test.describe("ajouter à la liste", () => {
     await open(page, MARMITE);
     const button = line(page, "Farine fictive").getByRole("button");
 
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    // Not the button colours of the browser.
+    const size = (await button.boundingBox())!;
+    expect(size.width).toBeGreaterThanOrEqual(44);
+    expect(size.height).toBeGreaterThanOrEqual(44);
+    // Not the button colours of the browser: the card, and the pen.
     await expect(button).toHaveCSS("background-color", "rgb(255, 254, 250)");
-    await expect(button).toHaveCSS("color", "rgb(28, 37, 64)");
-    await expect(button).toHaveCSS("border-top-style", "solid");
+    await expect(button.locator("svg")).toHaveCSS("stroke", "rgb(31, 70, 145)");
 
     await button.click();
-    const added = plainText(line(page, "Farine fictive"));
+    const added = checkMark(line(page, "Farine fictive"));
     await expect(added).toHaveCSS("border-top-style", "none");
+    // Muted: there is nothing to do.
+    await expect(added.locator("svg")).toHaveCSS("stroke", "rgb(87, 96, 122)");
     expect((await added.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   });
 });
@@ -350,7 +357,9 @@ test.describe("une demande qui échoue", () => {
 
       await expect(page.getByText(FAILED)).toBeVisible();
       await expect(page.getByText(FAILED)).toBeInViewport();
-      await expect(farine).toHaveText("Ajouter");
+      await expect(farine).toHaveAccessibleName(
+        "Ajouter Farine fictive à la liste",
+      );
       expect(await entries(page.request)).toEqual([]);
 
       await page.unroute(`**${ENTRIES}`);
@@ -392,10 +401,14 @@ test.describe("le retour sur la recette", () => {
     await comeBack(page);
 
     const farine = line(page, "Farine fictive");
-    await expect(farine.getByRole("button")).toHaveText("Ajouter");
+    await expect(farine.getByRole("button")).toHaveAccessibleName(
+      "Ajouter Farine fictive à la liste",
+    );
     // On the list again, but no longer from this recipe.
-    await expect(line(page, "Courge fictive").getByRole("button")).toHaveText(
-      "✓ Sur la liste",
+    await expect(
+      line(page, "Courge fictive").getByRole("button"),
+    ).toHaveAccessibleName(
+      "✓ Sur la liste : Courge fictive. Ajouter cette recette",
     );
     await farine.getByRole("button").click();
     await expectAdded(farine);
@@ -423,8 +436,10 @@ test.describe("le retour sur la recette", () => {
 
     await page.goBack();
 
-    await expect(line(page, "Farine fictive").getByRole("button")).toHaveText(
-      "Dans le panier",
+    await expect(
+      line(page, "Farine fictive").getByRole("button"),
+    ).toHaveAccessibleName(
+      "Dans le panier : Farine fictive. Remettre sur la liste",
     );
   });
 

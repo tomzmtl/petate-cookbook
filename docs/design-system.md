@@ -156,6 +156,10 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 
 **×2**, `.double` in `src/styles/recette.css`. A round button with `aria-pressed`. Filled when it is on. Disabled until its script runs.
 
+**Ingredient**, `.line` in `src/styles/recette.css`, in a `.row`. Two columns: the quantity in bold, and the name with its note, which is muted. The first column stays empty without a quantity, so the names are in one line. The "·" between the two is only for a screen reader.
+
+**Step**, in an `<ol role="list">`. The number is in `--font-hand` 700, `--size-number` and the pen colour, on a line of the card.
+
 ### Components of the owner (`owner.css`)
 
 **Danger button**, `.danger`. Two variants:
@@ -179,6 +183,17 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 **Mark**, `.mark`. The state of a recipe next to its name: "Brouillon" or "Publiée". It is a text, not a control. Muted, with round ends. On a public page, `<Mark />` (`src/components/Mark.astro`) writes its CSS inline: render it one time, outside the list, and only when the page has a mark.
 
 **Drag handle**, `.handle`. A button with the icon of a grip, 44 px wide, at the end or at the start of a row. A drag starts only there. It has an accessible name, and the keyboard moves the row. The row that you drag has `--shadow-drag`.
+
+**Add to list**, `.action`, in `src/styles/add-to-list.css`. An icon button at the end of an ingredient. It has no text to the eye: its accessible name says the state and what a tap does. Four states:
+
+| State | Icon | Colour | A tap |
+| --- | --- | --- | --- |
+| `absent` | `plus` | Pen | Adds the product |
+| `listed` | `checkCircle` | Pen | Adds this recipe to the entry |
+| `added` | `check` | Muted | No button: a check mark, with its text for a screen reader |
+| `cart` | `basket` | Pen | Puts it back on the list |
+
+The page has one `<symbol>` for each state, and each control points to it with `<use>`: a long recipe stays small. The page writes this file inline, only when it has controls. A message about a failure sticks to the bottom of the window, or in two columns to the top of the ingredients. The read mode shows none of this.
 
 ### Page top (`src/components/PageTop.astro`)
 
@@ -218,6 +233,7 @@ Each side of the safe areas has one element that takes it:
 | --- | --- |
 | `book`, `list`, `box` | Recettes and the read mode, Liste, Inventaire |
 | `plus`, `check`, `cross`, `bin` | Add, done, close or clear or remove, delete |
+| `checkCircle`, `basket` | On the list from elsewhere, in the cart |
 | `search`, `grip` | Search, drag handle |
 | `back`, `up`, `down`, `chevron` | Way back, move up, move down, open and close |
 

@@ -23,6 +23,7 @@ export function controlState(
   return entry.recipes.some(({ id }) => id === recipeId) ? "added" : "listed";
 }
 
+/** How each name starts. No page shows these texts alone. */
 const TEXTS: Record<ControlState, string> = {
   absent: "Ajouter",
   listed: "✓ Sur la liste",
@@ -30,17 +31,12 @@ const TEXTS: Record<ControlState, string> = {
   cart: "Dans le panier",
 };
 
-/** The text that the control shows. */
-export function controlText(state: ControlState): string {
-  return TEXTS[state];
-}
-
 /**
- * The accessible name of the control, for the item as /liste names it. It
- * starts with the text that the control shows, so voice control finds it.
+ * The accessible name of the control, for the item as /liste names it. The
+ * control shows only an icon, so this is the only text that says its state.
  */
 export function controlName(state: ControlState, name: string): string {
-  const text = controlText(state);
+  const text = TEXTS[state];
   switch (state) {
     case "absent":
       return `${text} ${name} à la liste`;

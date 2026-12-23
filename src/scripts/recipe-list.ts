@@ -8,7 +8,6 @@ import { createAddQueue, type Pair } from "../lib/recipes/add-queue";
 import {
   controlName,
   controlState,
-  controlText,
   type ControlState,
 } from "../lib/recipes/control";
 
@@ -32,6 +31,7 @@ function connect(section: HTMLElement, recipeId: string) {
     name: element.dataset.name ?? "",
     state: element.dataset.state as ControlState,
     button: element.querySelector("button")!,
+    icon: element.querySelector("button use")!,
     added: element.querySelector("span")!,
   }));
 
@@ -93,16 +93,18 @@ function connect(section: HTMLElement, recipeId: string) {
   });
 }
 
-/** The button, or for "added" the plain text: one of them is hidden. */
+/** The button, or for "added" a plain check mark: one of them is hidden. */
 function showState(control: {
   name: string;
   state: ControlState;
   button: HTMLButtonElement;
+  icon: Element;
   added: HTMLElement;
 }) {
-  const { name, state, button, added } = control;
+  const { name, state, button, icon, added } = control;
   const [shown, gone] = state === "added" ? [added, button] : [button, added];
-  button.textContent = controlText(state);
+  // The page has a symbol for each state. The one of "added" never changes.
+  if (state !== "added") icon.setAttribute("href", `#add-${state}`);
   button.setAttribute("aria-label", controlName(state, name));
   const hadFocus = document.activeElement === gone;
   shown.hidden = false;

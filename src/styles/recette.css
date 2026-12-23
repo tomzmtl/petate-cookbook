@@ -2,44 +2,20 @@
    (Safari 15). This file is public: it names nothing that only the owner
    sees. */
 .recipe {
-  --line: #e6dfd2;
-  --muted: #6b6358;
-  max-width: 40rem;
+  max-width: 48rem;
+  margin-inline: auto;
 }
 
-.recipe header {
+/* What follows the name, if there is something, is next to it. */
+.recipe h1 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: calc(var(--space) / 2) var(--space);
+  gap: 0 var(--space-4);
 }
 
-.recipe h1,
-.recipe h2 {
-  margin: 0;
-  line-height: 1.2;
-}
-
-.recipe h1 {
-  margin-block: calc(var(--space) / 2);
-  font-size: 2rem;
-}
-
-.recipe h2 {
-  font-size: 1.5rem;
-}
-
-.recipe .mark {
-  flex: none;
-  padding: 0 0.6em;
-  border: 1px solid var(--muted);
-  border-radius: 999px;
-  font-size: 0.875rem;
-  color: var(--muted);
-}
-
-.recipe section {
-  padding-block: var(--space);
+.recipe section + section {
+  margin-top: var(--space-5);
 }
 
 /* As high as the button, so both titles are on one line in two columns. */
@@ -47,122 +23,107 @@
 .recipe .steps h2 {
   display: flex;
   align-items: center;
-  min-height: 2.75rem;
+  gap: var(--space-4);
+  min-height: var(--target);
+  margin: 0 0 var(--space-2);
 }
 
-.recipe .heading {
-  gap: var(--space);
+.recipe .heading h2 {
+  margin: 0;
 }
 
 .recipe .factor {
   white-space: pre;
 }
 
-.recipe button {
+/* ---- ×2 ---- */
+
+.double {
+  min-width: 3.625rem;
   padding-block: 0;
-  border: 1px solid var(--muted);
-  border-radius: 999px;
-  background: var(--color-bg);
-  color: var(--color-text);
+  border: 2px solid var(--color-ink);
+  border-radius: var(--radius-round);
+  font-size: var(--size-recipe);
+  font-weight: 700;
   /* Two fast taps are two taps, not a zoom. */
   touch-action: manipulation;
 }
 
-.recipe .double {
-  min-width: 3.5rem;
-  border: 2px solid var(--color-text);
-  font-size: 1.25rem;
-  font-weight: 600;
+.double[aria-pressed="true"] {
+  background-color: var(--color-ink);
+  color: var(--color-card);
 }
 
-.recipe .double[aria-pressed="true"] {
-  background: var(--color-text);
-  color: var(--color-bg);
+.double:disabled {
+  border-color: var(--color-line);
 }
 
-.recipe button:disabled {
-  border-color: var(--line);
-  color: var(--muted);
-}
+/* ---- The ingredients and the steps ---- */
 
 .recipe ul,
 .recipe ol {
-  margin: calc(var(--space) / 2) 0 0;
-  font-size: 1.25rem;
-}
-
-.recipe ul {
   list-style: none;
+  margin: 0;
   padding: 0;
+  font-size: var(--size-recipe);
 }
 
-.recipe ul li {
-  display: flex;
-  align-items: center;
-  gap: var(--space);
-  padding-block: calc(var(--space) / 2);
-  border-bottom: 1px solid var(--line);
-}
-
+/* The quantity, and the name with its note. The names are in one line, also
+   when an ingredient has no quantity. */
 .recipe .line {
   flex: 1;
-  min-width: 0;
-}
-
-/* One width for every text, so a line doesn't wrap in another way after a
-   tap. The margin lets it use the padding of the line. */
-.recipe .action {
-  position: relative;
-  flex: none;
   display: grid;
-  width: 8rem;
-  margin-block: calc(var(--space) / -4);
-  font-size: 1rem;
-}
-
-.recipe .action button {
-  padding-inline: 0;
-}
-
-.recipe .action > span {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  color: var(--muted);
-}
-
-/* In view also when the list is longer than the screen. */
-.recipe .error {
-  position: sticky;
-  bottom: var(--edge-bottom);
-  padding-block: calc(var(--space) / 2);
-  background: var(--color-bg);
-}
-
-.recipe .error:empty {
-  display: none;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: baseline;
+  min-width: 0;
+  padding-block: var(--space-2);
+  line-height: 1.3;
 }
 
 .recipe .quantity {
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.recipe .name {
+  grid-column: 2;
 }
 
 .recipe .note {
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 .recipe ol {
-  padding-inline-start: 2em;
+  counter-reset: step;
 }
 
 .recipe ol li {
-  padding-block: calc(var(--space) / 2);
-  padding-inline-start: 0.25em;
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: baseline;
+  padding-block: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
 }
 
-.recipe ol li::marker {
-  font-weight: 600;
+.recipe ol li::before {
+  content: counter(step);
+  font-family: var(--font-hand);
+  font-size: var(--size-number);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--color-pen);
+}
+
+@media (min-width: 700px) {
+  .recipe .line {
+    grid-template-columns: 7.375rem minmax(0, 1fr);
+  }
+
+  .recipe ol li {
+    grid-template-columns: 2.75rem minmax(0, 1fr);
+  }
 }
 
 /* The iPad in landscape (1024 px), and no phone. The ingredients stay in view
@@ -180,11 +141,12 @@
   .recipe .both {
     display: grid;
     grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
-    column-gap: calc(var(--space) * 2);
+    column-gap: var(--space-6);
     max-width: none;
-    /* Down to the end of the page, through the padding of the body. Without
-       it, the last of the scroll pushes the top of the ingredients out. */
-    margin-block-end: calc(var(--space) * -1);
+  }
+
+  .recipe .both section {
+    margin-top: 0;
   }
 
   .recipe .both .ingredients {
@@ -192,31 +154,21 @@
     top: var(--edge-top);
     align-self: start;
     box-sizing: border-box;
-    max-height: calc(100vh - var(--edge-top));
+    /* Not higher than the window without the bar, and without what is below
+       the columns: the end of the card, then the end of the page. Else the
+       last of the scroll pushes the title out. */
+    max-height: calc(
+      100vh - var(--edge-top) - var(--space-5) -
+        max(var(--space-4), var(--safe-bottom))
+    );
     overflow-y: auto;
     /* Room for the scroll bar. */
-    padding-inline-end: var(--space);
-    /* On the title instead, or lines show above a message at the top. */
-    padding-block-start: 0;
-    display: flex;
-    flex-direction: column;
+    padding-inline-end: var(--space-4);
   }
 
-  .recipe .both .heading {
-    padding-block-start: var(--space);
-  }
-
-  /* Below the title here: the bottom of this column is under the edge of the
-     screen until the page scrolls. The column scrolls by itself, so this
-     sticks to the column and not to the window. */
-  .recipe .both .error {
-    order: 1;
-    top: 0;
-    bottom: auto;
-    z-index: 1;
-  }
-
-  .recipe .both .ingredients ul {
-    order: 2;
+  /* Some space above the titles when they stick. */
+  .recipe .both .heading,
+  .recipe .both .steps h2 {
+    padding-block-start: var(--space-2);
   }
 }

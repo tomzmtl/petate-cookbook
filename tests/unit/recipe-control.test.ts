@@ -4,7 +4,6 @@ import type { ListEntry } from "../../src/lib/list/types";
 import {
   controlName,
   controlState,
-  controlText,
   type ControlState,
 } from "../../src/lib/recipes/control";
 
@@ -86,24 +85,13 @@ describe("controlState", () => {
   });
 });
 
-describe("the texts of a control", () => {
-  it.each<[ControlState, string, string]>([
-    ["absent", "Ajouter", "Ajouter Olives · kalamata à la liste"],
-    [
-      "listed",
-      "✓ Sur la liste",
-      "✓ Sur la liste : Olives · kalamata. Ajouter cette recette",
-    ],
-    ["added", "✓ Sur la liste", "✓ Sur la liste : Olives · kalamata"],
-    [
-      "cart",
-      "Dans le panier",
-      "Dans le panier : Olives · kalamata. Remettre sur la liste",
-    ],
-  ])("for %s", (state, text, name) => {
-    expect(controlText(state)).toBe(text);
+describe("the name of a control", () => {
+  it.each<[ControlState, string]>([
+    ["absent", "Ajouter Olives · kalamata à la liste"],
+    ["listed", "✓ Sur la liste : Olives · kalamata. Ajouter cette recette"],
+    ["added", "✓ Sur la liste : Olives · kalamata"],
+    ["cart", "Dans le panier : Olives · kalamata. Remettre sur la liste"],
+  ])("for %s", (state, name) => {
     expect(controlName(state, "Olives · kalamata")).toBe(name);
-    // Voice control finds a button by the text that it shows.
-    expect(name.startsWith(text)).toBe(true);
   });
 });
