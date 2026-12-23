@@ -842,6 +842,194 @@ test.describe("liste: changes show at once", () => {
   });
 });
 
+// The recipes come from tests/support/recipes.sql. The products are the
+// tests' own: the API takes any pair for a recipe.
+test.describe("liste: the recipes that want an item", () => {
+  const MARMITE = "f1c71f00-0000-4000-8000-000000000301";
+  const SALADE = "f1c71f00-0000-4000-8000-000000000302";
+  const HINT = "Marmite fictive du dimanche, Salade fictive";
+
+  /** The entry with this name, on the list or in the cart, by its own text. */
+  function entryNamed(page: Page, list: string, name: string) {
+    return page
+      .getByRole("list", { name: list })
+      .getByRole("listitem")
+      .filter({ has: page.getByText(name, { exact: true }) });
+  }
+
+  test("are named under it, on the list and in the cart, where only the item is crossed out", async ({
+    page,
+    baseURL,
+  }) => {
+    const name = "Indice essai A";
+    const id = await addProduct(page.request, baseURL!, name);
+    await putOnList(page, baseURL!, id, null, MARMITE);
+    await putOnList(page, baseURL!, id, null, SALADE);
+    const errors = collectErrors(page);
+    await page.goto("/liste");
+    const toBuy = entryNamed(page, "À acheter", name);
+    const hint = toBuy.getByText(HINT, { exact: true });
+    const nameBox = (await toBuy
+      .getByText(name, { exact: true })
+      .boundingBox())!;
+    expect((await hint.boundingBox())!.y).toBeGreaterThanOrEqual(
+      nameBox.y + nameBox.height - 1,
+    );
+    const size = (one: Locator) =>
+      one.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+    expect(await size(hint)).toBeLessThan(
+      await size(toBuy.getByText(name, { exact: true })),
+    );
+    await expect(toBuy.getByRole("link")).toHaveCount(0);
+
+    // The hint is part of the row: a tap on it is a tap on the row.
+    await hint.click();
+
+    const inCart = entryNamed(page, "Dans le panier", name);
+    await expect(inCart.getByText(name, { exact: true })).toHaveCSS(
+      "text-decoration-line",
+      "line-through",
+    );
+    const cartHint = inCart.getByText(HINT, { exact: true });
+    await expect(cartHint).toBeVisible();
+    // A decoration also shows on what is inside, so look at the parents too.
+    expect(
+      await cartHint.evaluate((element) => {
+        const found: string[] = [];
+        for (let e: Element | null = element; e; e = e.parentElement) {
+          found.push(getComputedStyle(e).textDecorationLine);
+        }
+        return found.filter((line) => line !== "none");
+      }),
+    ).toEqual([]);
+
+    await inCart.getByRole("button").click();
+    await expect(toBuy.getByText(HINT, { exact: true })).toBeVisible();
+    await reloadWhenSaved(page);
+    await expect(toBuy.getByText(HINT, { exact: true })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("go to a second line when they are long, and never sideways", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    const id = await addProduct(page.request, baseURL!, "Indice essai B");
+    for (const recipe of [MARMITE, SALADE]) {
+      await putOnList(page, baseURL!, id, null, recipe);
+    }
+    // Budget recipes, for more names (prepare-db.mjs).
+    for (const n of ["002", "003"]) {
+      await putOnList(
+        page,
+        baseURL!,
+        id,
+        null,
+        `b0d6e700-0000-4000-8000-000000003${n}`,
+      );
+    }
+    await page.goto("/liste");
+
+    const hint = entryNamed(page, "À acheter", "Indice essai B").getByText(
+      `${HINT}, Recette de budget 002, Recette de budget 003`,
+      { exact: true },
+    );
+    const { height, line } = await hint.evaluate((e) => ({
+      height: e.getBoundingClientRect().height,
+      line: parseFloat(getComputedStyle(e).lineHeight),
+    }));
+    expect(height).toBeGreaterThan(line * 1.5);
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  });
+
+  test("an item added by hand names none", async ({ page, baseURL }) => {
+    await addProduct(page.request, baseURL!, "Indice essai C");
+    await page.goto("/liste");
+
+    await page
+      .getByLabel("Ajouter un article")
+      .pressSequentially("indice essai c");
+    await results(page).getByRole("button", { name: "Indice essai C" }).click();
+
+    // Nothing but the name, at once and after a reload.
+    await expect(row(page, "Indice essai C")).toBeVisible();
+    await reloadWhenSaved(page);
+    await expect(row(page, "Indice essai C")).toBeVisible();
+  });
+});
+
+test.describe("liste: the changes that came with the recipes", () => {
+  test("a drag can't select the text of a row", async ({ page, baseURL }) => {
+    await putOnList(
+      page,
+      baseURL!,
+      await addProduct(page.request, baseURL!, "Texte essai"),
+    );
+    await page.goto("/liste");
+
+    const select = await row(page, "Texte essai").evaluate((element) =>
+      getComputedStyle(element).getPropertyValue("-webkit-user-select"),
+    );
+    expect(select).toBe("none");
+  });
+
+  test("the confirmation of a deletion says that the item is on the list", async ({
+    page,
+    baseURL,
+  }) => {
+    const LOSES = "La liste de courses perdra aussi cet article.";
+    const id = await addProduct(page.request, baseURL!, "Perte essai", [
+      "en vrac",
+    ]);
+    await page.goto(`/inventaire/${id}?supprimer`);
+    await expect(page.getByRole("button", { name: "Supprimer" })).toBeVisible();
+    await expect(page.getByText(LOSES)).toHaveCount(0);
+
+    // One of its variants, on the list and then in the cart.
+    const catalog = await (await page.request.get("/api/liste")).json();
+    const variantId = catalog.catalog.find(
+      (product: { id: string }) => product.id === id,
+    ).variants[0].id;
+    await putOnList(page, baseURL!, id, variantId);
+    await page.reload();
+    await expect(page.getByText(LOSES)).toBeVisible();
+
+    await page.goto("/liste");
+    await row(page, "Perte essai · en vrac").click();
+    await expect(cartRow(page, "Perte essai · en vrac")).toBeVisible();
+    await reloadWhenSaved(page);
+    await page.goto(`/inventaire/${id}?supprimer`);
+    await expect(page.getByText(LOSES)).toBeVisible();
+  });
+
+  test("Vider has a red background of its own", async ({ page, baseURL }) => {
+    await putOnList(
+      page,
+      baseURL!,
+      await addProduct(page.request, baseURL!, "Rouge essai"),
+    );
+    await page.goto("/liste");
+    await row(page, "Rouge essai").click();
+    await page.getByRole("button", { name: "Vider le panier" }).click();
+
+    // White on this red has a contrast of more than 7:1.
+    const vider = page.getByRole("button", { name: "Vider", exact: true });
+    await expect(vider).toHaveCSS("background-color", "rgb(164, 22, 26)");
+    await expect(vider).toHaveCSS("color", "rgb(255, 255, 255)");
+  });
+
+  test("links to the recipes", async ({ page }) => {
+    await page.goto("/liste");
+    await page.getByRole("link", { name: "Recettes" }).click();
+    await expect(page).toHaveURL("/");
+  });
+});
+
 test.describe("liste: the home-screen app", () => {
   test("/liste links the manifest and the iPhone icon", async ({ page }) => {
     await page.goto("/liste");
@@ -1045,10 +1233,11 @@ async function putOnList(
   baseURL: string,
   productId: string,
   variantId: string | null = null,
+  recipeId?: string,
 ) {
   const response = await page.request.post("/api/liste/entrees", {
     headers: { Origin: baseURL },
-    data: { productId, variantId },
+    data: { productId, variantId, recipeId },
   });
   expect(response.status()).toBe(200);
 }

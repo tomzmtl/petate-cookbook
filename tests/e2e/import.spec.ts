@@ -73,3 +73,23 @@ test.describe("un catalogue importé", () => {
     ]);
   });
 });
+
+// This database has the tables for the recipes, and no recipe.
+test.describe("sans recette", () => {
+  test("the page of the recipes says that there is none, signed in or not", async ({
+    page,
+    context,
+  }) => {
+    const none = page.getByText("Aucune recette pour le moment.");
+    await page.goto("/");
+    await expect(none).toBeVisible();
+    await expect(page.getByRole("link", { name: "Liste" })).toBeVisible();
+
+    await context.clearCookies();
+    await page.reload();
+
+    await expect(none).toBeVisible();
+    await expect(page.getByRole("link", { name: "Connexion" })).toBeVisible();
+    await expect(page.getByRole("listitem")).toHaveCount(0);
+  });
+});

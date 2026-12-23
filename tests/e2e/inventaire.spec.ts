@@ -661,3 +661,112 @@ test.describe("inventaire live filter, rough use", () => {
     expect(await create.textContent()).toBe("Créer « Crème fouettée »");
   });
 });
+
+// The made-up products and recipes of tests/support/recipes.sql. Every
+// deletion here is refused, so these tests change nothing.
+test.describe("a product or variant that a recipe uses", () => {
+  const product = (n: string) =>
+    `/inventaire/f1c71f00-0000-4000-8000-000000000${n}`;
+
+  test.beforeEach(async ({ context, baseURL }) => {
+    await signIn(context, baseURL!);
+  });
+
+  test("can't be deleted, and the page names the one recipe", async ({
+    page,
+  }) => {
+    await page.goto(product("106"));
+    await page.getByRole("link", { name: "Supprimer ce produit" }).click();
+
+    await expect(
+      page.getByText(
+        "Impossible de supprimer « Farine fictive » : une recette l’utilise.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Supprimer" })).toHaveCount(
+      0,
+    );
+    await page
+      .getByRole("link", { name: "Marmite fictive du dimanche" })
+      .click();
+    await expect(page).toHaveURL("/recettes/marmite-fictive");
+  });
+
+  test("names every recipe, drafts too, in alphabetical order", async ({
+    page,
+  }) => {
+    const response = await page.goto(product("111") + "?supprimer");
+
+    expect(response!.status()).toBe(200);
+    await expect(
+      page.getByText(
+        "Impossible de supprimer « Miel fictif » : des recettes l’utilisent.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole("list").getByRole("link")).toHaveText([
+      "Assiette fictive",
+      "Marmite fictive du dimanche",
+    ]);
+  });
+
+  test("a direct post is refused with 409 and the same page", async ({
+    page,
+    baseURL,
+  }) => {
+    const response = await page.request.post(product("106"), {
+      headers: { Origin: baseURL! },
+      form: { intent: "delete" },
+      maxRedirects: 0,
+    });
+
+    expect(response.status()).toBe(409);
+    expect(await response.text()).toContain(
+      "Impossible de supprimer « Farine fictive » : une recette l’utilise.",
+    );
+    expect((await page.goto(product("106")))!.status()).toBe(200);
+  });
+
+  test("a variant: the refusal is next to it, and the free one has none", async ({
+    page,
+  }) => {
+    await page.goto(product("114"));
+    const answered = page.waitForResponse(
+      (one) => one.request().method() === "POST",
+    );
+
+    await page.getByRole("button", { name: "Supprimer kalamata" }).click();
+
+    expect((await answered).status()).toBe(409);
+    const item = page
+      .getByRole("listitem")
+      .filter({ has: page.getByLabel("Variante kalamata") });
+    await expect(item).toContainText(
+      "Impossible de supprimer « kalamata » : des recettes l’utilisent.",
+    );
+    await expect(item.getByRole("link")).toHaveText([
+      "Marmite fictive du dimanche",
+      "Salade fictive",
+    ]);
+    await expect(page.getByText(/^Impossible de supprimer/)).toHaveCount(1);
+    // Both variants are still there.
+    await page.goto(product("114"));
+    await expect(page.getByLabel(/^Variante /)).toHaveCount(2);
+  });
+
+  test("Supprimer has a red background of its own", async ({ page }) => {
+    await page.goto(product("114"));
+
+    // White on this red has a contrast of more than 7:1.
+    const button = page.getByRole("button", { name: "Supprimer vertes" });
+    await expect(button).toHaveCSS("background-color", "rgb(164, 22, 26)");
+    await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+  });
+
+  test("the inventaire links to the recipes", async ({ page }) => {
+    await page.goto("/inventaire");
+    await page.getByRole("link", { name: "Recettes" }).click();
+    await expect(page).toHaveURL("/");
+  });
+});

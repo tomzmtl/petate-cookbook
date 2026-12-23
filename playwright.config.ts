@@ -9,6 +9,9 @@ const PHONE = /(inventaire|liste).*\.spec\.ts$/;
 // Fills the shared list with 50 entries, so it runs after the other phone
 // tests (one of them empties the list), in a project of its own.
 const LIST_BUDGET = /liste-budget\.spec\.ts$/;
+// "Add to list" on the iPad: starts each test from an empty list, so it runs
+// alone, after every other test that uses the list.
+const RECIPE_LIST = /recettes-ajout\.spec\.ts$/;
 // Reads a catalog made by `import:catalog`, on a server and a D1 of its own:
 // the imported list entries would be in the way of the other list tests.
 const IMPORT = /import\.spec\.ts$/;
@@ -28,7 +31,7 @@ export default defineConfig({
   projects: [
     {
       name: "ipad-webkit",
-      testIgnore: [PHONE, IMPORT],
+      testIgnore: [PHONE, IMPORT, RECIPE_LIST],
       use: { ...devices["iPad (gen 6) landscape"] },
     },
     {
@@ -43,6 +46,12 @@ export default defineConfig({
       testMatch: LIST_BUDGET,
       dependencies: ["iphone-webkit"],
       use: { ...devices["iPhone 15"] },
+    },
+    {
+      name: "ipad-recipe-list",
+      testMatch: RECIPE_LIST,
+      dependencies: ["iphone-list-budget"],
+      use: { ...devices["iPad (gen 6) landscape"] },
     },
     {
       name: "iphone-import",
