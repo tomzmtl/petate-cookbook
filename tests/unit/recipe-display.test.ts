@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { pluralWord, quantityText } from "../../src/lib/server/recipes/display";
+import {
+  numberText,
+  pluralWord,
+  quantityText,
+} from "../../src/lib/recipes/display";
 
 /** A quantity with a fixed measure. */
 const measured = (quantity: number, unit: string, factor: 1 | 2 = 1) =>
@@ -128,6 +132,18 @@ describe("quantityText", () => {
     expect(plain(0.01, 2)).toBe("0,02");
     // 0.135 alone shows ⅛, but its double is not ¼.
     expect(plain(0.135, 2)).toBe("0,27");
+  });
+});
+
+describe("numberText", () => {
+  it.each([
+    [1.5, null, "1 ½"],
+    [1.5, "kg", "1,5"],
+    [5.004, null, "5"],
+    [1 / 3, null, "⅓"],
+    [1.25, "pinch", "1 ¼"], // an unknown code
+  ])("shows %s with the unit %s as %s", (quantity, unit, text) => {
+    expect(numberText(quantity, unit)).toBe(text);
   });
 });
 

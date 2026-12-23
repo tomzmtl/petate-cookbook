@@ -2,7 +2,7 @@
 // see drafts, and the SQL itself leaves them out if not: a draft must never
 // reach the code of a public page.
 import { isSlug } from "../../recipes/slug";
-import type { Quantity } from "./display";
+import type { RecipeLine } from "../../recipes/types";
 
 export interface Readable {
   /** True only for the signed-in owner. */
@@ -13,16 +13,6 @@ export interface RecipeSummary {
   slug: string;
   name: string;
   draft: boolean;
-}
-
-/** One ingredient line. It has a product, a label, or both. */
-export interface RecipeLine extends Quantity {
-  productId: string | null;
-  productName: string | null;
-  variantId: string | null;
-  variantName: string | null;
-  label: string | null;
-  note: string | null;
 }
 
 export interface Recipe {

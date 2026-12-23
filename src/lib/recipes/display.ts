@@ -1,7 +1,7 @@
 // How a cook reads a quantity (spec/SPEC-recipes.md, "Display of an
 // ingredient line"). The rules exist only here: the ×2 button exchanges two
 // texts that the server made.
-import { MEASURES } from "./units";
+import { MEASURES, type Measure } from "./units.ts";
 
 export interface Quantity {
   quantity: number | null;
@@ -31,6 +31,11 @@ interface ShownNumber {
   text: string;
 }
 
+/** The number of a line without its unit, as the recipe page shows it. */
+export function numberText(quantity: number, unit: string | null): string {
+  return shownNumber(quantity, measureOf(unit)).text;
+}
+
 /**
  * The number with its unit: "3 gousses", "1 ½ tasse", "2". With factor 2, the
  * stored number is doubled first. Null for a line with no quantity.
@@ -40,12 +45,8 @@ export function quantityText(
   factor: 1 | 2,
 ): string | null {
   if (quantity === null) return null;
-  const amount = quantity * factor;
-  const measure = MEASURES.find(({ code }) => code === unit);
-
-  const shown = measure?.decimals
-    ? decimal(amount)
-    : (fraction(amount) ?? decimal(amount));
+  const measure = measureOf(unit);
+  const shown = shownNumber(quantity * factor, measure);
   // As in French, the plural starts at 2: "1 ½ tasse".
   const plural = shown.value >= 2;
 
@@ -55,6 +56,19 @@ export function quantityText(
   else word = unit; // an unknown code, as it is, or no unit
 
   return word ? `${shown.text} ${word}` : shown.text;
+}
+
+/** Undefined for no unit, and for an unknown code. */
+function measureOf(unit: string | null): Measure | undefined {
+  return MEASURES.find(({ code }) => code === unit);
+}
+
+function shownNumber(
+  amount: number,
+  measure: Measure | undefined,
+): ShownNumber {
+  if (measure?.decimals) return decimal(amount);
+  return fraction(amount) ?? decimal(amount);
 }
 
 /** At most two decimals, with a comma: "1,5", "1500". */

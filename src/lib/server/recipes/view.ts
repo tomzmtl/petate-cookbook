@@ -4,8 +4,9 @@
 import { itemName } from "../../list/name";
 import type { ListEntry } from "../../list/types";
 import { controlState, type ControlState } from "../../recipes/control";
-import { quantityText } from "./display";
-import type { Recipe, RecipeLine } from "./recipes";
+import { quantityText } from "../../recipes/display";
+import type { RecipeLine } from "../../recipes/types";
+import type { Recipe } from "./recipes";
 
 export interface LineControl {
   productId: string;
