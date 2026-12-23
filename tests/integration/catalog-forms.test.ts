@@ -533,11 +533,33 @@ describe("handleProductPost: variants", () => {
       NOW,
     );
 
+    // It names the variant, so that the page opens it and shows it.
     expect(outcome).toEqual({
       kind: "redirect",
-      location: `/inventaire/${olives.id}`,
+      location: `/inventaire/${olives.id}?variante=${moved.id}#variante-${moved.id}`,
     });
     expect(await variantNames(olives.id)).toEqual(expected);
+  });
+
+  it("keeps the list's search when it names the variant that moved", async () => {
+    const olives = await given("Olives", ["vertes", "kalamata"]);
+    const id = olives.variants[1].id;
+
+    const outcome = await handleProductPost(
+      postTo(
+        olives.id,
+        { intent: "variant-up", "variant-id": id },
+        "?q=ol+%26+x",
+      ),
+      env.DB,
+      olives.id,
+      NOW,
+    );
+
+    expect(outcome).toEqual({
+      kind: "redirect",
+      location: `/inventaire/${olives.id}?q=ol+%26+x&variante=${id}#variante-${id}`,
+    });
   });
 
   it.each(["rename-variant", "delete-variant", "variant-up"])(

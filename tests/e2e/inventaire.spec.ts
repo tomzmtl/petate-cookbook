@@ -1,4 +1,9 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
 import { signIn } from "./session";
 
 // Runs in the iphone-webkit project, against the e2e server's own D1
@@ -19,6 +24,13 @@ async function addProduct(
   });
   expect(response.status()).toBe(303);
   return response.headers()["location"].split("/").pop()!;
+}
+
+/** The closed row of a variant on the page of its product: a tap opens it. */
+function variantRow(page: Page, name: string) {
+  return page
+    .locator(".variants summary")
+    .filter({ has: page.getByText(name, { exact: true }) });
 }
 
 test.describe("inventaire (déconnecté)", () => {
@@ -513,13 +525,15 @@ test.describe("product variants", () => {
     for (const name of ["rouges", "verts", "jaunes"]) {
       await addField.fill(name);
       await addField.press("Enter");
-      await expect(page.getByLabel(`Variante ${name}`)).toBeVisible();
+      await expect(variantRow(page, name)).toBeVisible();
     }
 
+    await variantRow(page, "verts").click();
     await page.getByLabel("Variante verts").fill("verts doux");
     await page.getByLabel("Variante verts").press("Enter");
-    await expect(page.getByLabel("Variante verts doux")).toBeVisible();
+    await expect(variantRow(page, "verts doux")).toBeVisible();
 
+    await variantRow(page, "jaunes").click();
     await page.getByRole("button", { name: "Supprimer jaunes" }).click();
     await expect(page.getByLabel("Variante jaunes")).toHaveCount(0);
 
@@ -557,16 +571,25 @@ test.describe("product variants", () => {
     for (const name of ["fines", "surfines", "à queue"]) {
       await page.getByLabel("Ajouter une variante").fill(name);
       await page.getByLabel("Ajouter une variante").press("Enter");
-      await expect(page.getByLabel(`Variante ${name}`)).toBeVisible();
+      await expect(variantRow(page, name)).toBeVisible();
     }
     // Neither the first can go up nor the last down.
+    await variantRow(page, "fines").click();
+    await expect(
+      page.getByRole("button", { name: "Descendre fines" }),
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Monter fines" }),
     ).toHaveCount(0);
+    await variantRow(page, "à queue").click();
+    await expect(
+      page.getByRole("button", { name: "Monter à queue" }),
+    ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Descendre à queue" }),
     ).toHaveCount(0);
 
+    // The variant that moved is open again.
     await page.getByRole("button", { name: "Monter à queue" }).click();
     await page.getByRole("button", { name: "Monter à queue" }).click();
     await page.reload();
@@ -587,7 +610,7 @@ test.describe("product variants", () => {
     for (const name of ["vertes", "corail"]) {
       await page.getByLabel("Ajouter une variante").fill(name);
       await page.getByLabel("Ajouter une variante").press("Enter");
-      await expect(page.getByLabel(`Variante ${name}`)).toBeVisible();
+      await expect(variantRow(page, name)).toBeVisible();
     }
 
     await page.getByRole("link", { name: "Supprimer ce produit" }).click();
@@ -738,6 +761,7 @@ test.describe("a product or variant that a recipe uses", () => {
     page,
   }) => {
     await page.goto(product("114"));
+    await variantRow(page, "kalamata").click();
     const answered = page.waitForResponse(
       (one) => one.request().method() === "POST",
     );
@@ -761,13 +785,18 @@ test.describe("a product or variant that a recipe uses", () => {
     await expect(page.getByLabel(/^Variante /)).toHaveCount(2);
   });
 
-  test("Supprimer has a red background of its own", async ({ page }) => {
+  test("Supprimer has a red border and text, and is not filled", async ({
+    page,
+  }) => {
     await page.goto(product("114"));
+    await variantRow(page, "vertes").click();
 
-    // White on this red has a contrast of more than 7:1.
+    // This red on the card has a contrast of more than 7:1.
     const button = page.getByRole("button", { name: "Supprimer vertes" });
-    await expect(button).toHaveCSS("background-color", "rgb(164, 22, 26)");
-    await expect(button).toHaveCSS("color", "rgb(255, 255, 255)");
+    await expect(button).toBeVisible();
+    await expect(button).toHaveCSS("border-top-color", "rgb(164, 22, 26)");
+    await expect(button).toHaveCSS("color", "rgb(164, 22, 26)");
+    await expect(button).not.toHaveCSS("background-color", "rgb(164, 22, 26)");
   });
 
   test("the inventaire links to the recipes", async ({ page }) => {

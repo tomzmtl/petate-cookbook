@@ -9,7 +9,7 @@ const TOKENS = "src/styles/tokens.css";
 const DOCUMENT = "docs/design-system.md";
 
 /** The files that still have raw values. This list only gets shorter. */
-const NOT_YET = ["src/pages/inventaire/[id].astro", "src/styles/editeur.css"];
+const NOT_YET = ["src/styles/editeur.css"];
 
 /** Old names for the pages that are not converted yet: not in the document. */
 const TEMPORARY = ["--space", "--color-text", "--color-bg"];

@@ -203,6 +203,15 @@ After the field, "Rechercher" is a secondary button and "Créer « … »" is th
 
 **Product**, a `.row` of the list on `/inventaire` (`src/pages/inventaire/index.astro`). One link for the full row, with the ink colour and no underline: the name, then its variants under it, small and muted.
 
+**Variant**, a `<details>` in a list of the page of a product (`src/pages/inventaire/[id].astro`). It opens and closes without JavaScript.
+
+- Closed: one row with the name, and the icon `chevron` in muted at the end. It has the states hover, pressed and focus of a button.
+- Open: the chevron points up. Under the row, the field with "Renommer" (primary), then the arrows up and down, and "Supprimer" (a danger button with a border) at the right end. The message of an error is under what it is about.
+- The first variant has no "Monter", and the last one has no "Descendre". The place of "Monter" stays free, so that a tap too many does not land on "Descendre".
+- The server opens one variant at most: the one of the last action, when it has an error, when a recipe uses it, or when it just moved. The `id` for the fragment is on the `<li>`: a fragment that names something inside a closed `<details>` opens it.
+
+**Field and button**, `.field-and-button` on the page of a product. A field with its button at the end of the same line. When the field has less than 12rem, the button goes under it.
+
 **Check circle**, `.check-circle`. An empty circle, or a filled one with a check mark (`.checked`). It is a picture in the button of a row: `aria-hidden="true"`, and the button says the state.
 
 **Article**, `.entry` in `src/styles/liste.css`, in a `.row` of the shopping list. One button for the full row, with no visible border: the check circle, then the name with its recipes under it, small and muted. A tap moves it to the cart or back. In the cart, it is muted and its name has a line through it, but the recipes do not. On the list, a drag handle follows it. The focus ring is inside the row, or the next row covers it.

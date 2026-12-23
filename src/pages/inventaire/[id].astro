@@ -6,11 +6,18 @@
 // (spec/SPEC-recipes.md, "Deletion in the catalog"). Zero JS. The
 // list's search (?q=) rides along on every link and post, so the way back,
 // "Inventaire", goes back to the list as it was left.
+//
+// Each variant is one closed row, a native <details>. Only the variant of the
+// last action can be open (spec/SPEC-fiche-redesign.md, "/inventaire/<id>").
+// So each form has an `action`: without one, it posts to the address of the
+// page, and an old ?variante= or #variante-… would open and show a variant that
+// the action is not about. A browser keeps the fragment of the form when the
+// redirect has none.
 import { env } from "cloudflare:workers";
 import Icon from "../../components/Icon.astro";
 import PageTop from "../../components/PageTop.astro";
 import Base from "../../layouts/Base.astro";
-import { back } from "../../lib/icons";
+import { back, bin, chevron, down, up } from "../../lib/icons";
 import {
   handleProductPost,
   inUseMessage,
@@ -68,6 +75,11 @@ const [recipes, onList] =
         isOnList(env.DB, id),
       ])
     : [[], false];
+/** The one variant to open: an error first, then the one that just moved. */
+const openVariant =
+  product?.variants.find(({ id }) => invalid?.field === `variant-${id}`)?.id ??
+  inUse?.variantId ??
+  Astro.url.searchParams.get("variante");
 /** The refusal to show next to this field, if it's the one that failed. */
 const errorFor = (field: string) => (invalid?.field === field ? invalid : null);
 const nameError = errorFor("name");
@@ -88,237 +100,342 @@ function deleteQuestion(name: string, variantCount: number): string {
       <Icon shape={back} />
       Inventaire
     </a>
-    {!product ? (
-      <p>Produit introuvable.</p>
-    ) : confirming ? (
-      <>
-        <h1>{product.name}</h1>
-        {recipes.length > 0 ? (
-          <>
-            <p class="error" role={inUse ? "alert" : undefined}>
-              {inUseMessage(product.name, recipes.length)}
-            </p>
-            <ul class="recipes">
-              {recipes.map(({ name, slug }) => (
-                <li>
-                  <a href={`/recettes/${slug}`}>{name}</a>
-                </li>
-              ))}
-            </ul>
-            <p class="confirm">
-              <a href={productUrl}>Annuler</a>
-            </p>
-          </>
-        ) : (
-          <>
-            <p>{deleteQuestion(product.name, product.variants.length)}</p>
-            {onList && <p>La liste de courses perdra aussi cet article.</p>}
-            <form method="post" class="confirm">
-              <button type="submit" name="intent" value="delete" class="danger">
-                Supprimer
+    <div class="card">
+      {!product ? (
+        <h1>Produit introuvable.</h1>
+      ) : confirming ? (
+        <>
+          <h1>{product.name}</h1>
+          {recipes.length > 0 ? (
+            <>
+              <p class="error" role={inUse ? "alert" : undefined}>
+                {inUseMessage(product.name, recipes.length)}
+              </p>
+              <ul class="recipes" role="list">
+                {recipes.map(({ name, slug }) => (
+                  <li>
+                    <a href={`/recettes/${slug}`}>{name}</a>
+                  </li>
+                ))}
+              </ul>
+              <p class="confirm">
+                <a href={productUrl}>Annuler</a>
+              </p>
+            </>
+          ) : (
+            <>
+              <p>{deleteQuestion(product.name, product.variants.length)}</p>
+              {onList && <p>La liste de courses perdra aussi cet article.</p>}
+              <form method="post" action={confirmUrl} class="confirm">
+                <button
+                  type="submit"
+                  name="intent"
+                  value="delete"
+                  class="danger"
+                >
+                  Supprimer
+                </button>
+                <a href={productUrl}>Annuler</a>
+              </form>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <h1>{product.name}</h1>
+          <form method="post" action={productUrl}>
+            <label for="name">Nom</label>
+            <div class="field-and-button">
+              <input
+                id="name"
+                name="name"
+                value={nameError?.value ?? product.name}
+                autocomplete="off"
+                autocapitalize="sentences"
+                aria-invalid={nameError ? "true" : undefined}
+                aria-describedby={nameError ? "name-error" : undefined}
+              />
+              <button
+                type="submit"
+                name="intent"
+                value="rename"
+                class="primary"
+              >
+                Renommer
               </button>
-              <a href={productUrl}>Annuler</a>
-            </form>
-          </>
-        )}
-      </>
-    ) : (
-      <>
-        <h1>{product.name}</h1>
-        <form method="post">
-          <label for="name">Nom</label>
-          <input
-            id="name"
-            name="name"
-            value={nameError?.value ?? product.name}
-            autocomplete="off"
-            autocapitalize="sentences"
-            aria-invalid={nameError ? "true" : undefined}
-            aria-describedby={nameError ? "name-error" : undefined}
-          />
-          {nameError && (
-            <p id="name-error" class="error" role="alert">
-              {nameError.message}
-              {nameError.existing && (
-                <>
-                  {" "}
-                  <a href={`/inventaire/${nameError.existing.id}`}>
-                    Ouvrir « {nameError.existing.name} »
-                  </a>
-                </>
-              )}
-            </p>
-          )}
-          <button type="submit" name="intent" value="rename">
-            Renommer
-          </button>
-        </form>
+            </div>
+            {nameError && (
+              <p id="name-error" class="error" role="alert">
+                {nameError.message}
+                {nameError.existing && (
+                  <>
+                    {" "}
+                    <a href={`/inventaire/${nameError.existing.id}`}>
+                      Ouvrir « {nameError.existing.name} »
+                    </a>
+                  </>
+                )}
+              </p>
+            )}
+          </form>
 
-        <h2>Variantes</h2>
-        {product.variants.length > 0 && (
-          <ul class="variants">
-            {product.variants.map((variant, index) => {
-              const field = `variant-${variant.id}`;
-              const error = errorFor(field);
-              const usedBy =
-                inUse?.variantId === variant.id ? inUse.recipes : null;
-              return (
-                <li>
-                  <form method="post">
-                    <input type="hidden" name="variant-id" value={variant.id} />
-                    <label for={field} class="visually-hidden">
-                      Variante {variant.name}
-                    </label>
-                    <div class="row">
-                      <input
-                        id={field}
-                        name="variant-name"
-                        value={error?.value ?? variant.name}
-                        autocomplete="off"
-                        aria-invalid={error ? "true" : undefined}
-                        aria-describedby={error ? `${field}-error` : undefined}
-                      />
-                      {/* First, so Enter renames rather than moves or deletes. */}
-                      <button
-                        type="submit"
-                        name="intent"
-                        value="rename-variant"
-                        aria-label={`Renommer ${variant.name}`}
+          <h2>Variantes</h2>
+          {product.variants.length > 0 && (
+            <ul class="variants" role="list">
+              {product.variants.map((variant, index) => {
+                const field = `variant-${variant.id}`;
+                const error = errorFor(field);
+                const usedBy =
+                  inUse?.variantId === variant.id ? inUse.recipes : null;
+                return (
+                  // The id is not inside <details>: a fragment that names
+                  // something in a closed one opens it.
+                  <li id={`variante-${variant.id}`}>
+                    <details open={variant.id === openVariant}>
+                      <summary>
+                        <span class="closed-row">
+                          <span class="name">{variant.name}</span>
+                          <Icon shape={chevron} />
+                        </span>
+                      </summary>
+                      <form
+                        method="post"
+                        action={`${productUrl}#variante-${encodeURIComponent(variant.id)}`}
                       >
-                        Renommer
-                      </button>
-                      {index > 0 && (
-                        <button
-                          type="submit"
-                          name="intent"
-                          value="variant-up"
-                          class="move"
-                          aria-label={`Monter ${variant.name}`}
-                        >
-                          ↑
-                        </button>
-                      )}
-                      {index < product.variants.length - 1 && (
-                        <button
-                          type="submit"
-                          name="intent"
-                          value="variant-down"
-                          class="move"
-                          aria-label={`Descendre ${variant.name}`}
-                        >
-                          ↓
-                        </button>
-                      )}
-                      <button
-                        type="submit"
-                        name="intent"
-                        value="delete-variant"
-                        class="danger"
-                        aria-label={`Supprimer ${variant.name}`}
-                      >
-                        Supprimer
-                      </button>
-                    </div>
-                    {error && (
-                      <p id={`${field}-error`} class="error" role="alert">
-                        {error.message}
-                      </p>
-                    )}
-                    {usedBy && (
-                      <>
-                        <p class="error" role="alert">
-                          {inUseMessage(variant.name, usedBy.length)}
-                        </p>
-                        <ul class="recipes">
-                          {usedBy.map(({ name, slug }) => (
-                            <li>
-                              <a href={`/recettes/${slug}`}>{name}</a>
-                            </li>
-                          ))}
-                        </ul>
-                      </>
-                    )}
-                  </form>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <form method="post">
-          <label for="new-variant">Ajouter une variante</label>
-          <div class="row">
-            <input
-              id="new-variant"
-              name="variant"
-              value={newVariantError?.value ?? ""}
-              autocomplete="off"
-              aria-invalid={newVariantError ? "true" : undefined}
-              aria-describedby={
-                newVariantError ? "new-variant-error" : undefined
-              }
-            />
-            <button type="submit" name="intent" value="add-variant">
-              Ajouter
-            </button>
-          </div>
-          {newVariantError && (
-            <p id="new-variant-error" class="error" role="alert">
-              {newVariantError.message}
-            </p>
+                        <input
+                          type="hidden"
+                          name="variant-id"
+                          value={variant.id}
+                        />
+                        <label for={field} class="visually-hidden">
+                          Variante {variant.name}
+                        </label>
+                        <div class="field-and-button">
+                          <input
+                            id={field}
+                            name="variant-name"
+                            value={error?.value ?? variant.name}
+                            autocomplete="off"
+                            aria-invalid={error ? "true" : undefined}
+                            aria-describedby={
+                              error ? `${field}-error` : undefined
+                            }
+                          />
+                          {/* First, so Enter renames rather than moves or deletes. */}
+                          <button
+                            type="submit"
+                            name="intent"
+                            value="rename-variant"
+                            class="primary"
+                            aria-label={`Renommer ${variant.name}`}
+                          >
+                            Renommer
+                          </button>
+                        </div>
+                        {error && (
+                          <p id={`${field}-error`} class="error" role="alert">
+                            {error.message}
+                          </p>
+                        )}
+                        <div class="actions">
+                          {index > 0 && (
+                            <button
+                              type="submit"
+                              name="intent"
+                              value="variant-up"
+                              class="button move"
+                              aria-label={`Monter ${variant.name}`}
+                            >
+                              <Icon shape={up} />
+                            </button>
+                          )}
+                          {index < product.variants.length - 1 && (
+                            <button
+                              type="submit"
+                              name="intent"
+                              value="variant-down"
+                              class="button move down"
+                              aria-label={`Descendre ${variant.name}`}
+                            >
+                              <Icon shape={down} />
+                            </button>
+                          )}
+                          <button
+                            type="submit"
+                            name="intent"
+                            value="delete-variant"
+                            class="button danger outline"
+                            aria-label={`Supprimer ${variant.name}`}
+                          >
+                            <Icon shape={bin} />
+                            Supprimer
+                          </button>
+                        </div>
+                        {usedBy && (
+                          <>
+                            <p class="error" role="alert">
+                              {inUseMessage(variant.name, usedBy.length)}
+                            </p>
+                            <ul class="recipes" role="list">
+                              {usedBy.map(({ name, slug }) => (
+                                <li>
+                                  <a href={`/recettes/${slug}`}>{name}</a>
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                      </form>
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </form>
+          <form method="post" action={productUrl}>
+            <label for="new-variant">Ajouter une variante</label>
+            <div class="field-and-button">
+              <input
+                id="new-variant"
+                name="variant"
+                value={newVariantError?.value ?? ""}
+                autocomplete="off"
+                aria-invalid={newVariantError ? "true" : undefined}
+                aria-describedby={
+                  newVariantError ? "new-variant-error" : undefined
+                }
+              />
+              <button
+                type="submit"
+                name="intent"
+                value="add-variant"
+                class="primary"
+              >
+                Ajouter
+              </button>
+            </div>
+            {newVariantError && (
+              <p id="new-variant-error" class="error" role="alert">
+                {newVariantError.message}
+              </p>
+            )}
+          </form>
 
-        <p class="delete">
-          <a href={confirmUrl}>Supprimer ce produit</a>
-        </p>
-      </>
-    )}
+          <p class="delete">
+            <a href={confirmUrl}>Supprimer ce produit</a>
+          </p>
+        </>
+      )}
+    </div>
   </main>
 </Base>
 
 <style>
   main {
-    max-width: 40rem;
+    max-width: 48rem;
+    margin-inline: auto;
   }
 
   .back {
     margin-bottom: var(--space-4);
   }
 
-  .confirm {
-    display: flex;
-    align-items: center;
-    gap: var(--space);
-  }
-
-  .confirm a,
-  .recipes a,
-  .delete a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-  }
-
-  .delete a {
-    color: #a4161a;
-  }
-
-  .delete {
-    margin-top: calc(var(--space) * 2);
-  }
-
   h2 {
-    margin: calc(var(--space) * 1.5) 0 calc(var(--space) / 2);
-    font-size: 1.125rem;
+    margin: var(--space-6) 0 var(--space-2);
   }
+
+  /* On a phone, a field that has no room takes its own line. */
+  .field-and-button {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .field-and-button input {
+    flex: 1 1 12rem;
+  }
+
+  /* ---- A variant ---- */
 
   .variants {
     list-style: none;
-    margin: 0 0 var(--space);
+    margin: 0 0 var(--space-5);
     padding: 0;
-    display: grid;
-    gap: calc(var(--space) / 2);
   }
+
+  .variants > li {
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  summary {
+    display: block;
+    cursor: pointer;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* Not on <summary>: an old Safari does not make it a flex container. */
+  .closed-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--target);
+    padding-block: var(--space-1);
+    box-sizing: border-box;
+    line-height: 1.3;
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+  }
+
+  summary :global(.icon) {
+    color: var(--color-muted);
+  }
+
+  details[open] > summary :global(.icon) {
+    transform: rotate(180deg);
+  }
+
+  @media (hover: hover) {
+    summary:hover {
+      background-color: var(--color-hover);
+    }
+  }
+
+  summary:active {
+    background-color: var(--color-pressed);
+  }
+
+  .variants form {
+    gap: var(--space-3);
+    padding-block: var(--space-1) var(--space-4);
+  }
+
+  .actions {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .move {
+    width: var(--target);
+    padding: 0;
+  }
+
+  /* The first variant has no "Monter". Its place stays free, or a tap too many
+     on "Monter" would land on "Descendre". */
+  .down:first-child {
+    margin-inline-start: calc(var(--target) + var(--space-2));
+  }
+
+  .actions .danger {
+    margin-inline-start: auto;
+  }
+
+  /* ---- The deletion ---- */
 
   .recipes {
     list-style: none;
@@ -326,19 +443,26 @@ function deleteQuestion(name: string, variantCount: number): string {
     padding: 0;
   }
 
-  /* On a phone, the field takes its own line and the buttons wrap below. */
-  .row {
+  .confirm {
     display: flex;
-    flex-wrap: wrap;
-    gap: calc(var(--space) / 2);
+    align-items: center;
+    gap: var(--space-4);
+    margin-bottom: 0;
   }
 
-  .row input {
-    flex: 1 1 12rem;
-    min-width: 0;
+  .confirm a,
+  .recipes a,
+  .delete a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--target);
   }
 
-  .move {
-    min-width: 2.75rem;
+  .delete {
+    margin: var(--space-6) 0 0;
+  }
+
+  .delete a {
+    color: var(--color-danger);
   }
 </style>

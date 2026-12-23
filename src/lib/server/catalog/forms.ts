@@ -75,7 +75,8 @@ export async function handleInventoryPost(
  * variants "add-variant" (field `variant`), "rename-variant",
  * "delete-variant", "variant-up" and "variant-down" (fields `variant-id`,
  * `variant-name`). All go back with the list's search (?q=) kept, so the
- * list looks as it was left. A variant that's gone meanwhile (another tab)
+ * list looks as it was left. After a move, the address also names the variant,
+ * so that the page opens it and the browser brings it in view. A variant that's gone meanwhile (another tab)
  * is ignored: the page just reloads. A deletion that a recipe prevents gives
  * "in-use".
  */
@@ -135,8 +136,16 @@ export async function handleProductPost(
     case "variant-up":
     case "variant-down": {
       const direction = form.get("intent") === "variant-up" ? "up" : "down";
-      await moveVariant(db, id, variantId, direction, now);
-      return backToProduct;
+      const result = await moveVariant(db, id, variantId, direction, now);
+      if (!result.ok) return backToProduct;
+      const params = new URLSearchParams({
+        ...(q && { q }),
+        variante: variantId,
+      });
+      return {
+        kind: "redirect",
+        location: `/inventaire/${id}?${params}#variante-${encodeURIComponent(variantId)}`,
+      };
     }
     default:
       return { kind: "status", status: 400 };
