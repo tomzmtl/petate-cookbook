@@ -17,17 +17,17 @@ The specs (`spec/`), the agent instructions (`CLAUDE.md`) and the project's agen
 ## Code map
 
 ```
-src/pages/         Routes: public pages, /connexion, /inventaire (catalog), /liste (shopping list) and its JSON API in api/liste/
+src/pages/         Routes: the public recipe pages (/ and /recettes/<slug>), /connexion, /inventaire (catalog), /liste (shopping list) and its JSON API in api/liste/
 src/layouts/       Base.astro: the HTML shell, with a "head" slot for page-specific links
 src/islands/       The shopping list's React UI, hydrated by src/scripts/shopping-list.tsx (never as an Astro island)
 src/scripts/       Browser scripts, served as files from /_astro/ (the CSP forbids inline script)
-src/lib/           Shared by server and browser, no server imports: name normalisation, search, list logic (list/)
-src/lib/server/    Server only: auth (access rules in guard.ts and routes.ts), db, catalog, list (D1 access and API handlers)
+src/lib/           Shared by server and browser, no server imports: name normalisation, search, list logic (list/), recipe addresses and "add to list" (recipes/)
+src/lib/server/    Server only: auth (access rules in guard.ts and routes.ts), db, catalog, list (D1 access and API handlers), recipes (D1 access, and how a quantity is shown)
 src/middleware.ts  Applies guard.ts's access rules and security headers to every request
 src/styles/        Plain CSS
 migrations/        D1 migrations, applied in order: the only source of the schema, locally and in production
 public/            Static files, served before the Worker; each must be listed in scripts/lib/public-assets.mjs
-scripts/           The owner's command-line scripts (dev servers, local migrations, import, push, set-password) and the deploy's checks
+scripts/           The owner's command-line scripts (dev servers, local migrations, sandbox data, import, push, set-password) and the deploy's checks
 scripts/lib/       What those scripts share; the import's and the push's rules are pure functions, tested in tests/unit/
 tests/             unit/ and integration/ (Vitest in workerd, real local D1), e2e/ (Playwright, WebKit), scripts/ (Node)
 ```
@@ -73,9 +73,12 @@ Each one is a folder that git ignores, and each has its own dev command and port
 | The sandbox: test data | `.wrangler/state/` | `npm run dev:sandbox` | 4331 | `npm run db:migrate:sandbox`, on any branch |
 | A rehearsal of the import | `data/rehearsal-d1/` | `npm run dev:rehearsal` | 4332 | made again by each rehearsal |
 
-The e2e tests have one more, `.wrangler/e2e-state/` (see "Tests").
+The e2e tests have two more, `.wrangler/e2e-state/` and `.wrangler/e2e-import/` (see "Tests").
 
 - To try something by hand with test data, use the sandbox, never the real data. A bare `astro dev` or `wrangler dev` uses the sandbox too.
+- `npm run db:seed:sandbox` loads made-up products and recipes, one of them a draft, from `tests/support/recipes.sql`. It writes only to the sandbox, which must have its migrations first.
+  - A second run brings the rows of that file back to their first content. It deletes nothing, and keeps the shopping list and the store order.
+  - If something is in the way, such as another product with the same name or another recipe with the same address, the command says what it is and stops before it changes anything.
 - Each dev command prints the folder of its database, and stops if its port is taken. `-- --port <number>` picks another one.
 - `npm run dev` also stops if this folder already has a dev server (see `npx astro dev status`), whatever database that one uses. `npx astro dev stop` stops it. `dev:sandbox` and `dev:rehearsal` run in the foreground: stop them with Ctrl+C.
 - Start them one after the other: two that start in the same second can want the same debugger port.
@@ -148,9 +151,9 @@ npm run test:e2e    # Playwright against the built Worker
 
 The first e2e run needs the browser: `npx playwright install webkit`. The e2e suite builds the site and serves it with made-up secrets, never the ones in `.dev.vars`, and with its own local D1 in `.wrangler/e2e-state`, recreated and migrated at each run, so tests never write into the real data or the sandbox.
 
-All e2e tests share that one D1 and one shopping list, so each test uses product names of its own and only looks at its own rows. `tests/e2e/liste-budget.spec.ts` fills the list with 50 entries, so it runs last, in its own Playwright project that depends on the phone tests: running that file alone runs them too, and it's skipped if one of them fails.
+`tests/e2e/import.spec.ts` has a server (port 4323) and a D1 (in `.wrangler/e2e-import/`) of its own, because it reads an imported catalog. All other e2e tests share one D1 and one shopping list, so each test uses product names of its own and only looks at its own rows. `tests/e2e/liste-budget.spec.ts` fills the list with 50 entries, so it runs last, in its own Playwright project that depends on the phone tests: running that file alone runs them too, and it's skipped if one of them fails.
 
-Every page needs a deliberate access decision: a new file in `src/pages` fails `tests/unit/routes.test.ts` until it's added to the table there. Pages are private unless listed in `src/lib/server/auth/routes.ts`.
+Every page needs a deliberate access decision: a new file in `src/pages` fails `tests/unit/routes.test.ts` until it's added to the table there. Pages are private unless `src/lib/server/auth/routes.ts` makes them public. The two public pages, `/` and `/recettes/<slug>`, are for reading only: any method other than GET and HEAD gets a 405 (or a 403 first, if its `Origin` is wrong). Every other address under `/recettes` is private.
 
 ## Deploying
 
@@ -179,8 +182,9 @@ npm run deploy
 2. `npm test`
 3. `npm run test:e2e`
 4. `astro build`, the real build
-5. `scripts/check-public-assets.mjs`, which stops the deploy if the build contains a static file that isn't listed in `scripts/lib/public-assets.mjs`. Cloudflare serves static files before the Worker runs, so the sign-in check never applies to them.
-6. `wrangler deploy`
+5. `scripts/check-safari15.mjs`, which stops the deploy if a built file has a media query or JavaScript syntax that Safari 15, on the kitchen iPad, doesn't know. It can't find a missing function, such as `AbortSignal.timeout`. The e2e run does this check on its own build too.
+6. `scripts/check-public-assets.mjs`, which stops the deploy if the build contains a static file that isn't listed in `scripts/lib/public-assets.mjs`. Cloudflare serves static files before the Worker runs, so the sign-in check never applies to them.
+7. `wrangler deploy`
 
 ### Rollback
 
