@@ -307,6 +307,11 @@ export function creationErrorOf(
   return { text, signIn: false };
 }
 
+/** What an announcement calls a row. `number` is from 1. */
+export function rowName({ text }: Row, number: number): string {
+  return isBlank(text) ? `Ingrédient ${number}` : `« ${cleanName(text)} »`;
+}
+
 /** "Sans produit": not while the owner still types, or for an empty field. */
 export function isFreeLabel({ link, edited, text }: Row): boolean {
   return link === null && !edited && !isBlank(text);

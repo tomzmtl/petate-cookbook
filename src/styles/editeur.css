@@ -126,6 +126,44 @@ html {
   color: var(--muted);
 }
 
+/* ---- The order ---- */
+
+/* The only place a drag starts, as on the shopping list. */
+.recipe-editor .handle {
+  width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: none;
+  background: var(--color-bg);
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.recipe-editor .handle::before {
+  content: "≡";
+  font-size: 1.4rem;
+}
+
+/* A drag with the focus in a field could select the text of the page. */
+.recipe-editor li {
+  background: var(--color-bg);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.recipe-editor li input,
+.recipe-editor li textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.recipe-editor li.dragging {
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}
+
 /* ---- The ingredients ---- */
 
 .recipe-editor select {
@@ -148,7 +186,7 @@ html {
 .recipe-editor .ingredient {
   display: grid;
   grid-template-columns:
-    5rem 8rem minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr)
+    2.75rem 5rem 8rem minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr)
     2.75rem;
   gap: calc(var(--space) / 4) calc(var(--space) / 2);
 }
@@ -158,6 +196,11 @@ html {
   color: var(--muted);
 }
 
+/* Above the quantity: the handle has no title. */
+.recipe-editor .columns span:first-child {
+  grid-column: 2;
+}
+
 .recipe-editor .ingredient {
   padding-block: calc(var(--space) / 2) calc(var(--space) / 4);
   border-top: 1px solid var(--line);
@@ -165,7 +208,7 @@ html {
 
 /* The place of the variant stays empty if there is no menu. */
 .recipe-editor .ingredient .note {
-  grid-column: 5;
+  grid-column: 6;
 }
 
 .recipe-editor .below {
@@ -173,13 +216,13 @@ html {
   flex-wrap: wrap;
   align-items: center;
   gap: calc(var(--space) / 4) calc(var(--space) / 2);
-  grid-column: 3 / -1;
+  grid-column: 4 / -1;
   min-height: 1.75rem;
   font-size: 0.875rem;
 }
 
 .recipe-editor .ingredient .error {
-  grid-column: 1 / -1;
+  grid-column: 2 / -1;
 }
 
 .recipe-editor .below .mark,
@@ -290,7 +333,7 @@ html {
 
 .recipe-editor .step {
   display: grid;
-  grid-template-columns: 1.75rem minmax(0, 1fr) 2.75rem;
+  grid-template-columns: 2.75rem 1.75rem minmax(0, 1fr) 2.75rem;
   column-gap: calc(var(--space) / 2);
 }
 
@@ -302,7 +345,7 @@ html {
 }
 
 .recipe-editor .step .error {
-  grid-column: 2;
+  grid-column: 3;
 }
 
 /* The field grows with its text, with no script: a hidden copy of the text is

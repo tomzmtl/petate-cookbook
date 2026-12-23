@@ -11,6 +11,7 @@ import {
   splitStep,
   type StepRow as Step,
 } from "../../lib/recipes/editor-form";
+import { DragRow } from "./DragList";
 import { type Edit, isComposing } from "./useRecipeEditor";
 
 const LINE_BREAK = /[\r\n\u2028\u2029]/;
@@ -49,7 +50,7 @@ export default function StepRow({ step, number, edit }: Props) {
   }
 
   return (
-    <li className="step">
+    <DragRow id={key} className="step" label={`Déplacer l’étape ${number}`}>
       <span className="number" aria-hidden="true">
         {number}
       </span>
@@ -84,6 +85,6 @@ export default function StepRow({ step, number, edit }: Props) {
           {error}
         </p>
       )}
-    </li>
+    </DragRow>
   );
 }

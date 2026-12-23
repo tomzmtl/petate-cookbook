@@ -30,6 +30,7 @@ import {
   removeRow,
   removeStep,
   restoreName,
+  rowName,
   setCreation,
   settleRow,
   splitStep,
@@ -1150,5 +1151,13 @@ describe("focusFirstError", () => {
   it("changes nothing if no field has an error", () => {
     const state = form();
     expect(focusFirstError(state)).toBe(state);
+  });
+});
+
+describe("rowName", () => {
+  it("is the text of the row, or its number if it has none", () => {
+    const { rows } = withLines(line({ label: "Ail" }), line({ note: "x" }));
+    expect(rowName(rows[0], 1)).toBe("« Ail »");
+    expect(rowName(rows[1], 4)).toBe("Ingrédient 4");
   });
 });

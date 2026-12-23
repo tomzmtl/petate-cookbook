@@ -26,6 +26,7 @@ import {
 import type { SearchItem } from "../../lib/recipes/item-choices";
 import type { CatalogProduct } from "../../lib/recipes/types";
 import { validateName } from "../../lib/normalize";
+import { DragRow } from "./DragList";
 import ItemField from "./ItemField";
 import { type Edit, isComposing } from "./useRecipeEditor";
 
@@ -76,7 +77,11 @@ export default function IngredientRow(props: Props) {
     }));
 
   return (
-    <li className="ingredient">
+    <DragRow
+      id={key}
+      className="ingredient"
+      label={`Déplacer l’ingrédient ${number}`}
+    >
       <input {...text("quantity", "Quantité")} />
       <input {...text("unit", "Unité")} list={UNITS_ID} />
       <ItemField
@@ -183,7 +188,7 @@ export default function IngredientRow(props: Props) {
           )}
         </p>
       )}
-    </li>
+    </DragRow>
   );
 }
 

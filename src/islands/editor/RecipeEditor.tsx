@@ -11,12 +11,16 @@ import {
   changeSlug,
   checkOnLeave,
   leaveSlug,
+  moveRow,
+  moveStep,
   pageTitle,
+  rowName,
 } from "../../lib/recipes/editor-form";
 import { isDraft } from "../../lib/recipes/editor-session";
 import { searchable } from "../../lib/recipes/item-choices";
 import type { EditorProps } from "../../lib/recipes/types";
 import { MEASURES } from "../../lib/recipes/units";
+import DragList from "./DragList";
 import EditorActions from "./EditorActions";
 import IngredientRow, { UNITS_ID } from "./IngredientRow";
 import StepRow from "./StepRow";
@@ -130,20 +134,30 @@ export default function RecipeEditor(props: EditorProps) {
               <span>Note</span>
             </div>
           )}
-          <ul className="ingredients">
-            {form.rows.map((row, index) => (
-              <IngredientRow
-                key={row.key}
-                row={row}
-                number={index + 1}
-                catalog={catalog}
-                items={items}
-                edit={edit}
-                onCreateProduct={createProduct}
-                onCreateVariant={createVariant}
-              />
-            ))}
-          </ul>
+          <DragList
+            id="ingredients"
+            what="un ingrédient"
+            rows={form.rows.map((row, index) => ({
+              key: row.key,
+              name: rowName(row, index + 1),
+            }))}
+            onMove={(from, to) => edit((form) => moveRow(form, from, to))}
+          >
+            <ul className="ingredients">
+              {form.rows.map((row, index) => (
+                <IngredientRow
+                  key={row.key}
+                  row={row}
+                  number={index + 1}
+                  catalog={catalog}
+                  items={items}
+                  edit={edit}
+                  onCreateProduct={createProduct}
+                  onCreateVariant={createVariant}
+                />
+              ))}
+            </ul>
+          </DragList>
           {form.errors.lines && (
             <p className="error" role="alert">
               {form.errors.lines}
@@ -160,16 +174,26 @@ export default function RecipeEditor(props: EditorProps) {
 
         <section aria-labelledby="steps-title">
           <h2 id="steps-title">Préparation</h2>
-          <ol className="steps">
-            {form.steps.map((step, index) => (
-              <StepRow
-                key={step.key}
-                step={step}
-                number={index + 1}
-                edit={edit}
-              />
-            ))}
-          </ol>
+          <DragList
+            id="etapes"
+            what="une étape"
+            rows={form.steps.map(({ key }, index) => ({
+              key,
+              name: `Étape ${index + 1}`,
+            }))}
+            onMove={(from, to) => edit((form) => moveStep(form, from, to))}
+          >
+            <ol className="steps">
+              {form.steps.map((step, index) => (
+                <StepRow
+                  key={step.key}
+                  step={step}
+                  number={index + 1}
+                  edit={edit}
+                />
+              ))}
+            </ol>
+          </DragList>
           {form.errors.steps && (
             <p className="error" role="alert">
               {form.errors.steps}
