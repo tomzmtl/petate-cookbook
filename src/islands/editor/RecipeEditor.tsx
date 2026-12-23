@@ -2,8 +2,9 @@
 // the server with no `client:` directive, then src/scripts/recipe-editor.tsx
 // hydrates it with the same props. Ships to the browser: no imports from
 // src/lib/server/. There is no <form>, so Enter in a field never saves.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  addRow,
   addStep,
   breaksLinks,
   changeName,
@@ -13,13 +14,19 @@ import {
   pageTitle,
 } from "../../lib/recipes/editor-form";
 import { isDraft } from "../../lib/recipes/editor-session";
+import { searchable } from "../../lib/recipes/item-choices";
 import type { EditorProps } from "../../lib/recipes/types";
+import { MEASURES } from "../../lib/recipes/units";
+import IngredientRow, { UNITS_ID } from "./IngredientRow";
 import StepRow from "./StepRow";
 import { useRecipeEditor } from "./useRecipeEditor";
 
 export default function RecipeEditor(props: EditorProps) {
-  const { session, edit } = useRecipeEditor(props);
-  const { form, saved } = session;
+  const { session, edit, createProduct, createVariant } =
+    useRecipeEditor(props);
+  const { form, saved, catalog } = session;
+  // Once for each catalog, not on every keystroke.
+  const items = useMemo(() => searchable(catalog), [catalog]);
   const draft = isDraft(session);
   // False on the server and in the first browser render. Until then all the
   // controls are disabled, so no text is typed and lost (the end-to-end tests
@@ -101,6 +108,49 @@ export default function RecipeEditor(props: EditorProps) {
             </p>
           )}
         </div>
+
+        <section aria-labelledby="ingredients-title">
+          <h2 id="ingredients-title">Ingrédients</h2>
+          <datalist id={UNITS_ID}>
+            {MEASURES.map(({ code, singular }) => (
+              <option key={code} value={singular} />
+            ))}
+            {props.unitWords.map((word) => (
+              <option key={word} value={word} />
+            ))}
+          </datalist>
+          {form.rows.length > 0 && (
+            // For the eyes: each field has its own label.
+            <div className="columns" aria-hidden="true">
+              <span>Quantité</span>
+              <span>Unité</span>
+              <span>Ingrédient</span>
+              <span>Variante</span>
+              <span>Note</span>
+            </div>
+          )}
+          <ul className="ingredients">
+            {form.rows.map((row, index) => (
+              <IngredientRow
+                key={row.key}
+                row={row}
+                number={index + 1}
+                catalog={catalog}
+                items={items}
+                edit={edit}
+                onCreateProduct={createProduct}
+                onCreateVariant={createVariant}
+              />
+            ))}
+          </ul>
+          <button
+            type="button"
+            id="add-row"
+            onClick={() => edit((f) => addRow(f))}
+          >
+            Ajouter un ingrédient
+          </button>
+        </section>
 
         <section aria-labelledby="steps-title">
           <h2 id="steps-title">Préparation</h2>

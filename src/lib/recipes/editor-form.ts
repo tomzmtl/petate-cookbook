@@ -277,6 +277,55 @@ export function markGone(
   return { ...form, rows };
 }
 
+/** What the row says if a creation failed. */
+export function creationErrorOf(
+  kind: "product" | "variant",
+  { status, body }: { status: number; body?: unknown },
+): Row["creationError"] {
+  if (status === 401) {
+    return { text: "Votre session est terminée.", signIn: true };
+  }
+  // The product is gone: the row says that at the ingredient.
+  if (status === 404 && kind === "variant") return null;
+  if (status === 422 && typeof body === "object" && body && "message" in body) {
+    if (typeof body.message === "string") {
+      return { text: body.message, signIn: false };
+    }
+  }
+  const text =
+    kind === "product"
+      ? "Le produit n’a pas pu être créé. Réessayez."
+      : "La variante n’a pas pu être créée. Réessayez.";
+  return { text, signIn: false };
+}
+
+/** "Sans produit": not while the owner still types, or for an empty field. */
+export function isFreeLabel({ link, edited, text }: Row): boolean {
+  return link === null && !edited && !isBlank(text);
+}
+
+/**
+ * The choices of the variant next to "aucune", or null if there is nothing to
+ * choose or to remove. `missing` is the variant of the row if the catalog does
+ * not have it: it shows until the owner chooses.
+ */
+export function variantMenu(
+  { link }: Row,
+  catalog: CatalogProduct[],
+): {
+  variants: CatalogProduct["variants"];
+  missing: { id: string; name: string } | null;
+} | null {
+  if (!link) return null;
+  const { productId, variantId, variantName } = link;
+  const variants = catalog.find(({ id }) => id === productId)?.variants ?? [];
+  const missing =
+    variantId !== null && !variants.some(({ id }) => id === variantId)
+      ? { id: variantId, name: variantName ?? "" }
+      : null;
+  return variants.length > 0 || missing ? { variants, missing } : null;
+}
+
 function withName(row: Row, name: string): Row {
   return { ...row, text: name, edited: false, creationError: null };
 }

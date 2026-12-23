@@ -67,6 +67,7 @@ html {
 /* ---- The controls ---- */
 
 .recipe-editor input,
+.recipe-editor select,
 .recipe-editor textarea {
   box-sizing: border-box;
   width: 100%;
@@ -123,6 +124,157 @@ html {
 .recipe-editor .address span {
   flex: none;
   color: var(--muted);
+}
+
+/* ---- The ingredients ---- */
+
+.recipe-editor select {
+  height: 2.75rem;
+  padding: 0 0.6em;
+  font: inherit;
+}
+
+.recipe-editor input:read-only {
+  color: var(--muted);
+}
+
+.recipe-editor .ingredients {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipe-editor .columns,
+.recipe-editor .ingredient {
+  display: grid;
+  grid-template-columns:
+    5rem 8rem minmax(0, 3fr) minmax(0, 2fr) minmax(0, 3fr)
+    2.75rem;
+  gap: calc(var(--space) / 4) calc(var(--space) / 2);
+}
+
+.recipe-editor .columns {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.recipe-editor .ingredient {
+  padding-block: calc(var(--space) / 2) calc(var(--space) / 4);
+  border-top: 1px solid var(--line);
+}
+
+/* The place of the variant stays empty if there is no menu. */
+.recipe-editor .ingredient .note {
+  grid-column: 5;
+}
+
+.recipe-editor .below {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) / 4) calc(var(--space) / 2);
+  grid-column: 3 / -1;
+  min-height: 1.75rem;
+  font-size: 0.875rem;
+}
+
+.recipe-editor .ingredient .error {
+  grid-column: 1 / -1;
+}
+
+.recipe-editor .below .mark,
+.recipe-editor .below .shown {
+  color: var(--muted);
+}
+
+.recipe-editor .below button {
+  min-height: 1.75rem;
+  padding: 0 0.6em;
+  border-color: var(--line);
+  background: var(--color-bg);
+}
+
+.recipe-editor .below button:hover {
+  border-color: var(--muted);
+}
+
+.recipe-editor .shown button {
+  margin-inline-start: calc(var(--space) / 4);
+}
+
+.recipe-editor .new-variant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) / 4);
+}
+
+.recipe-editor .new-variant input {
+  width: 14rem;
+  min-height: 1.75rem;
+  padding: 0 0.6em;
+}
+
+.recipe-editor .new-variant .error {
+  flex-basis: 100%;
+}
+
+/* The results of the search, over what is below. */
+.recipe-editor .item {
+  position: relative;
+  min-width: 0;
+}
+
+.recipe-editor .choices {
+  position: absolute;
+  z-index: 2;
+  inset-inline-start: 0;
+  top: calc(100% + 0.25rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) / 4);
+  box-sizing: border-box;
+  width: max(100%, 22rem);
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: calc(var(--space) / 4);
+  border: 1px solid var(--muted);
+  border-radius: 0.3rem;
+  background: #fff;
+}
+
+.recipe-editor .choice {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.3em 0.6em;
+  border: 1px solid transparent;
+  border-radius: 0.3rem;
+  cursor: pointer;
+}
+
+/* A product and "Créer" have a line each. The variants follow their product,
+   on one line, as on the shopping list. */
+.recipe-editor .choice.product,
+.recipe-editor .choice.create {
+  flex-basis: 100%;
+}
+
+.recipe-editor .choice.product {
+  font-weight: 600;
+}
+
+.recipe-editor .choice.variant {
+  border-color: var(--line);
+  border-radius: 999px;
+}
+
+.recipe-editor .choice:hover {
+  background: var(--line);
+}
+
+.recipe-editor .choice[aria-selected="true"] {
+  background: var(--color-text);
+  color: var(--color-bg);
 }
 
 /* ---- The steps ---- */

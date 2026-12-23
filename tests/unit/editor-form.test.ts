@@ -11,9 +11,11 @@ import {
   checkOnLeave,
   choose,
   chooseVariant,
+  creationErrorOf,
   fingerprint,
   type Form,
   initialForm,
+  isFreeLabel,
   leaveSlug,
   markGone,
   moveRow,
@@ -30,6 +32,7 @@ import {
   settleRow,
   splitStep,
   toRequest,
+  variantMenu,
 } from "../../src/lib/recipes/editor-form";
 import type {
   CatalogProduct,
@@ -1006,5 +1009,92 @@ describe("breaksLinks", () => {
     expect(breaksLinks("soupe", published)).toBe(false);
     expect(breaksLinks("veloute", { slug: "soupe", draft: true })).toBe(false);
     expect(breaksLinks("veloute", null)).toBe(false);
+  });
+});
+
+describe("creationErrorOf", () => {
+  const PRODUCT = "Le produit n’a pas pu être créé. Réessayez.";
+  const VARIANT = "La variante n’a pas pu être créée. Réessayez.";
+
+  it("asks to sign in again when the session is over", () => {
+    expect(creationErrorOf("product", { status: 401 })).toEqual({
+      text: "Votre session est terminée.",
+      signIn: true,
+    });
+  });
+
+  it("gives the server's message for a refused name", () => {
+    const body = { reason: "too-long", message: "Trop long." };
+    expect(creationErrorOf("variant", { status: 422, body })).toEqual({
+      text: "Trop long.",
+      signIn: false,
+    });
+  });
+
+  it("gives none for a variant whose product is gone", () => {
+    expect(creationErrorOf("variant", { status: 404 })).toBeNull();
+  });
+
+  it.each<["product" | "variant", number, unknown, string]>([
+    ["product", 0, undefined, PRODUCT],
+    ["product", 404, undefined, PRODUCT],
+    ["product", 422, { message: 1 }, PRODUCT],
+    ["variant", 0, undefined, VARIANT],
+    ["variant", 500, null, VARIANT],
+  ])("says that the %s was not created (%i)", (kind, status, body, text) => {
+    expect(creationErrorOf(kind, { status, body })).toEqual({
+      text,
+      signIn: false,
+    });
+  });
+});
+
+describe("isFreeLabel", () => {
+  const start = withLines(line({ label: "Ail" }), line());
+  const [label, empty] = start.rows;
+
+  it("is true for a text with no product, when the owner left the field", () => {
+    expect(isFreeLabel(label)).toBe(true);
+    expect(isFreeLabel(empty)).toBe(false);
+  });
+
+  it("is false while the owner types, and for a linked row", () => {
+    const typed = changeRow(start, label.key, { text: "Olives" });
+    expect(isFreeLabel(typed.rows[0])).toBe(false);
+    expect(isFreeLabel(settleRow(typed, label.key, catalog).rows[0])).toBe(
+      false,
+    );
+  });
+});
+
+describe("variantMenu", () => {
+  const start = withLines(line({ label: "x" }));
+  const { key } = start.rows[0];
+  const linkedTo = (product: CatalogProduct, variantId: string | null) =>
+    choose(start, key, product, variantId);
+
+  it("has the variants of the product", () => {
+    const [row] = linkedTo(olives, "v-vertes").rows;
+    expect(variantMenu(row, catalog)).toEqual({
+      variants: olives.variants,
+      missing: null,
+    });
+  });
+
+  it("is not there with no product, or with nothing to choose", () => {
+    expect(variantMenu(start.rows[0], catalog)).toBeNull();
+    expect(variantMenu(linkedTo(creme, null).rows[0], catalog)).toBeNull();
+  });
+
+  it("keeps the only variant after its deletion, until the owner chooses", () => {
+    const only = { ...olives, variants: [olives.variants[0]] };
+    const left = [{ ...olives, variants: [] }];
+    const gone = markGone(linkedTo(only, "v-vertes"), "variant", "v-vertes");
+    expect(variantMenu(gone.rows[0], left)).toEqual({
+      variants: [],
+      missing: { id: "v-vertes", name: "vertes" },
+    });
+    const none = chooseVariant(gone, key, null);
+    expect(variantMenu(none.rows[0], left)).toBeNull();
   });
 });
