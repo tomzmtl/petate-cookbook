@@ -6,6 +6,8 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 4322;
 // The pages used on the phone: the inventaire and the shopping list.
 const PHONE = /(inventaire|liste).*\.spec\.ts$/;
+// The read mode of a recipe runs on the iPad and on the phone.
+const READING = /lecture\.spec\.ts$/;
 // Fills the shared list with 50 entries, so it runs after the other phone
 // tests (one of them empties the list), in a project of its own.
 const LIST_BUDGET = /liste-budget\.spec\.ts$/;
@@ -40,9 +42,10 @@ export default defineConfig({
       use: { ...devices["iPad (gen 6) landscape"] },
     },
     {
-      // The inventaire and the list are used on the phone.
+      // The inventaire and the list are used on the phone, and the read mode
+      // works there too.
       name: "iphone-webkit",
-      testMatch: PHONE,
+      testMatch: [PHONE, READING],
       testIgnore: LIST_BUDGET,
       use: { ...devices["iPhone 15"] },
     },

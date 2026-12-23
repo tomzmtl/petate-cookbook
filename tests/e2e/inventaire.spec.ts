@@ -601,6 +601,147 @@ test.describe("product variants", () => {
     }
   });
 
+  /** The only variant that is open, or none. */
+  async function expectOpen(page: Page, name: string | null) {
+    const open = page.locator(".variants details[open]");
+    await expect(open).toHaveCount(name === null ? 0 : 1);
+    if (name !== null) {
+      await expect(open.locator("summary")).toHaveText(name);
+      await expect(open.locator("summary")).toBeInViewport({ ratio: 1 });
+    }
+  }
+
+  /** So many variants that the last one is far below the window. */
+  async function manyVariants(
+    request: APIRequestContext,
+    baseURL: string,
+    product: string,
+  ) {
+    const id = await addProduct(request, baseURL, product);
+    for (let number = 10; number < 30; number++) {
+      const added = await request.post(`/inventaire/${id}`, {
+        headers: { Origin: baseURL },
+        form: { intent: "add-variant", variant: `sorte ${number}` },
+        maxRedirects: 0,
+      });
+      expect(added.status()).toBe(303);
+    }
+    return id;
+  }
+
+  test("each variant is a closed row that a tap opens", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await manyVariants(page.request, baseURL!, "Thé fermé");
+    await page.goto(`/inventaire/${id}`);
+    await expectOpen(page, null);
+    await expect(page.getByLabel("Variante sorte 10")).toBeHidden();
+    await expect(
+      page.getByRole("button", { name: "Supprimer sorte 10" }),
+    ).toHaveCount(0);
+
+    await variantRow(page, "sorte 10").tap();
+
+    await expectOpen(page, "sorte 10");
+    await expect(page.getByLabel("Variante sorte 10")).toBeVisible();
+    for (const name of ["Renommer", "Descendre", "Supprimer"]) {
+      await expect(
+        page.getByRole("button", { name: `${name} sorte 10` }),
+      ).toBeVisible();
+    }
+  });
+
+  test("a variant that moved is open and in view, and a rename after that closes all of them", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await manyVariants(page.request, baseURL!, "Thé déplacé");
+    await page.goto(`/inventaire/${id}?q=th`);
+    await variantRow(page, "sorte 27").tap();
+    await page.getByRole("button", { name: "Monter sorte 27" }).tap();
+    await expect(page).toHaveURL(/[?&]variante=/);
+    await expectOpen(page, "sorte 27");
+    await page.getByRole("button", { name: "Monter sorte 27" }).tap();
+    await expect(page.locator(".variants summary").nth(15)).toHaveText(
+      "sorte 27",
+    );
+    await expectOpen(page, "sorte 27");
+
+    // Another variant, at the other end of the list.
+    await variantRow(page, "sorte 10").tap();
+    await page.getByLabel("Variante sorte 10").fill("sorte dix");
+    await page.getByLabel("Variante sorte 10").press("Enter");
+
+    await expect(variantRow(page, "sorte dix")).toBeInViewport({ ratio: 1 });
+    await expectOpen(page, null);
+    await expect(
+      page.getByRole("main").getByRole("link", { name: "Inventaire" }),
+    ).toHaveAttribute("href", "/inventaire?q=th");
+    // A reload does not bring an older move back.
+    await page.reload();
+    await expectOpen(page, null);
+  });
+
+  test("after a move, an addition and a rename of the product close all variants, at the top of the page", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await manyVariants(page.request, baseURL!, "Thé ajouté");
+    const move = async () => {
+      await page.goto(`/inventaire/${id}`);
+      await variantRow(page, "sorte 28").tap();
+      await page.getByRole("button", { name: "Monter sorte 28" }).tap();
+      await expect(page).toHaveURL(/[?&]variante=/);
+      await expectOpen(page, "sorte 28");
+      expect(await page.evaluate(() => scrollY)).toBeGreaterThan(300);
+    };
+
+    await move();
+    await page.getByLabel("Ajouter une variante").fill("nouvelle sorte");
+    await page.getByLabel("Ajouter une variante").press("Enter");
+    await expect(variantRow(page, "nouvelle sorte")).toHaveCount(1);
+    await expectOpen(page, null);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+
+    await move();
+    await page.getByLabel("Nom", { exact: true }).fill("Thé renommé");
+    await page.getByLabel("Nom", { exact: true }).press("Enter");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Thé renommé" }),
+    ).toBeVisible();
+    await expectOpen(page, null);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
+  test("a variant with an error is open with its message in view, and closed once it is corrected", async ({
+    page,
+    baseURL,
+  }) => {
+    const id = await manyVariants(page.request, baseURL!, "Thé refusé");
+    await page.goto(`/inventaire/${id}`);
+    await variantRow(page, "sorte 25").tap();
+    await page.getByLabel("Variante sorte 25").fill("sorte 11");
+    await page.getByLabel("Variante sorte 25").press("Enter");
+
+    const field = page.getByLabel("Variante sorte 25");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveValue("sorte 11");
+    await expectOpen(page, "sorte 25");
+    const message = page.getByRole("alert");
+    await expect(message).toHaveCount(1);
+    await expect(message).toBeInViewport({ ratio: 1 });
+
+    await field.fill("sorte corrigée");
+    await field.press("Enter");
+
+    await expect(variantRow(page, "sorte corrigée")).toBeInViewport({
+      ratio: 1,
+    });
+    await expectOpen(page, null);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  });
+
   test("counts the variants in the delete question", async ({
     page,
     baseURL,
@@ -675,6 +816,33 @@ test.describe("inventaire live filter, rough use", () => {
     await expect(
       page.getByRole("link", { name: "Fleur de sel" }),
     ).toBeVisible();
+  });
+
+  test("Rechercher goes away when the list filters at each key, and Enter still searches", async ({
+    page,
+    baseURL,
+  }) => {
+    await addProduct(page.request, baseURL!, "Graines de lin");
+    await page.goto("/inventaire");
+    await expect(page.getByRole("button", { name: "Rechercher" })).toHaveCount(
+      0,
+    );
+    const field = page.getByLabel("Rechercher ou ajouter");
+    // Close to a name, but a new one: Enter must not create it.
+    await field.pressSequentially("graines de li");
+    await expect(
+      page.getByRole("button", { name: "Créer « graines de li »" }),
+    ).toBeVisible();
+
+    await field.press("Enter");
+
+    await expect(page).toHaveURL("/inventaire?q=graines+de+li");
+    await expect(
+      page.getByRole("link", { name: "Graines de lin" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^graines de li$/ }),
+    ).toHaveCount(0);
   });
 
   test("offers to create the name as it will be stored", async ({ page }) => {

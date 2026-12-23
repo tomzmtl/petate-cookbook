@@ -1296,6 +1296,105 @@ test.describe("la mise en page de l’éditeur", () => {
     }
   });
 
+  test("a field with the focus is never behind the navigation", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // prepare-db.mjs makes it: 30 ingredients and 20 steps. Only read here.
+    await open(page, "b0d6e700-0000-4000-8000-000000003001");
+    const bar = (await page.getByRole("navigation").boundingBox())!;
+    await field(page, "Étape 20").click();
+
+    // Backwards, so that each field comes from above the window.
+    for (let stops = 0; stops < 60; stops++) {
+      await page.keyboard.press("Shift+Tab");
+      await expectVisible(page, page.locator(":focus"));
+      const box = (await page.locator(":focus").boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    }
+  });
+
+  test("the two buttons of a linked row show only with the focus or the mouse, and no row moves", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const productId = await addProduct(page.request, baseURL!, "Oseille liée", [
+      "hachée liée",
+    ]);
+    const { id } = await saveRecipe(page.request, baseURL!, {
+      name: "Boutons à la demande",
+      lines: [1, 2, 3].map(() => line({ productId })),
+    });
+    await open(page, id);
+    await field(page, "Nom").click();
+    const pair = (number: number) => [
+      row(page, number).getByRole("button", { name: /^Nouvelle variante/ }),
+      row(page, number).getByRole("button", { name: /^Retirer le lien/ }),
+    ];
+    /** Only these rows show their two buttons. */
+    const expectShown = async (shown: number[]) => {
+      for (const number of [1, 2, 3]) {
+        for (const one of pair(number)) {
+          await expect(one).toHaveCSS(
+            "opacity",
+            shown.includes(number) ? "1" : "0",
+          );
+        }
+      }
+    };
+    const places = () =>
+      rows(page).evaluateAll((all) =>
+        all.map((one) => one.getBoundingClientRect().y),
+      );
+    const before = await places();
+    await expectShown([]);
+
+    await row(page, 2).hover();
+    await expectShown([2]);
+    expect(await places()).toEqual(before);
+
+    await field(page, "Note, ingrédient 1").focus();
+    await expectShown([1, 2]);
+    await field(page, "Nom").hover();
+    await expectShown([1]);
+    expect(await places()).toEqual(before);
+
+    // With the keyboard. An open field stays when the focus leaves the row.
+    await tabTo(page, pair(1)[0]);
+    await expectShown([1]);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("ciselée");
+    await field(page, "Nom").click();
+    const typed = row(page, 1).locator(".new-variant input");
+    await expect(typed).toHaveValue("ciselée");
+    await expect(typed).toBeVisible();
+    await expect(page.locator(".new-variant")).toHaveCSS("opacity", "1");
+  });
+
+  test("the number of step 100 is on one line", async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    const { id } = await saveRecipe(page.request, baseURL!, {
+      name: "Cent étapes courtes",
+      steps: Array.from({ length: 100 }, () => "Cuire."),
+    });
+    await open(page, id);
+
+    const heights = await page
+      .locator(".recipe-editor .step .number")
+      .evaluateAll((all) =>
+        all.map((one) => {
+          const range = document.createRange();
+          range.selectNodeContents(one);
+          return range.getBoundingClientRect().height;
+        }),
+      );
+
+    expect(heights).toHaveLength(100);
+    // A second line would double it.
+    expect(heights[99]).toBeCloseTo(heights[0], 1);
+  });
+
   test("the search results open where the window has the place, in each row, and the page does not move", async ({
     page,
     baseURL,

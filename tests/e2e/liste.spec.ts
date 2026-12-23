@@ -149,6 +149,35 @@ test.describe("liste: adding", () => {
   });
 });
 
+test("liste: the search field has one ×, ours, and keeps the focus", async ({
+  page,
+}) => {
+  await page.goto("/liste");
+  const field = page.getByRole("searchbox");
+  const clear = page.getByRole("button", { name: "Effacer" });
+  await field.fill("i");
+  await expect(clear).toBeVisible();
+  // Without ours, the end of the field is as empty as before the text: the ×
+  // of Safari, which no script can find, does not show.
+  await clear.evaluate((button) => (button.style.opacity = "0"));
+  const { x, y, width, height } = (await field.boundingBox())!;
+  const end = {
+    x: x + width / 2,
+    y: y + 4,
+    width: width / 2 - 4,
+    height: height - 8,
+  };
+  const withText = await page.screenshot({ clip: end });
+  await clear.evaluate((button) => (button.style.opacity = ""));
+
+  await clear.tap();
+
+  await expect(field).toHaveValue("");
+  await expect(field).toBeFocused();
+  await expect(clear).toBeHidden();
+  expect((await page.screenshot({ clip: end })).equals(withText)).toBe(true);
+});
+
 test.describe("liste: a new product", () => {
   test("creates a product from the search and puts it on the list", async ({
     page,
@@ -260,6 +289,41 @@ test.describe("liste: the cart", () => {
     await reloadWhenSaved(page);
     expect(await mine(page, "À acheter", names)).toEqual(names);
     expect(errors).toEqual([]);
+  });
+
+  test("each item has a check circle, filled in the cart, that a screen reader does not name", async ({
+    page,
+    baseURL,
+  }) => {
+    const name = "Panier rond";
+    await putOnList(
+      page,
+      baseURL!,
+      await addProduct(page.request, baseURL!, name),
+    );
+    await page.goto("/liste");
+    const circle = (one: Locator) => one.locator(".check-circle");
+    const button = row(page, name).getByRole("button").first();
+    await expect(button).toHaveAccessibleName(name);
+    await expect(circle(row(page, name))).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
+    // At the left of the name, in the target of the tap.
+    expect((await circle(button).boundingBox())!.x).toBeLessThan(
+      (await button.getByText(name).boundingBox())!.x,
+    );
+
+    await circle(button).tap();
+
+    // Filled with the pen colour.
+    await expect(circle(cartRow(page, name))).toHaveCSS(
+      "background-color",
+      "rgb(31, 70, 145)",
+    );
+    await expect(
+      cartRow(page, name).getByRole("button").first(),
+    ).toHaveAccessibleName(name);
   });
 
   test("shows the cart under the list, with how many are in it", async ({
