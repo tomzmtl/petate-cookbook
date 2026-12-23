@@ -10,3 +10,29 @@ export interface RecipeLine extends Quantity {
   label: string | null;
   note: string | null;
 }
+
+/** A catalog product as the recipe editor needs it. */
+export interface CatalogProduct {
+  id: string;
+  name: string;
+  /** In the catalog's order. */
+  variants: { id: string; name: string }[];
+}
+
+/** What the page of the recipe editor starts from. */
+export interface EditorProps {
+  recipe: {
+    id: string;
+    /** Null for a new recipe, which is not stored yet. */
+    version: number | null;
+    name: string;
+    slug: string;
+    draft: boolean;
+    steps: string[];
+    lines: RecipeLine[];
+  };
+  /** Alphabetical. */
+  catalog: CatalogProduct[];
+  /** The free unit words that recipes use. */
+  unitWords: string[];
+}

@@ -66,6 +66,14 @@ export function namesClash(typed: string, existing: string): boolean {
   return !hasAccents(typed) && nameKey(typed) === nameKey(existing);
 }
 
+/** The catalog's order: by name without accents or capitals, as on the server. */
+export function compareNames(a: string, b: string): number {
+  const [ka, kb] = [nameKey(a), nameKey(b)];
+  if (ka !== kb) return ka < kb ? -1 : 1;
+  const [ua, ub] = [uniqueKey(a), uniqueKey(b)];
+  return ua < ub ? -1 : ua > ub ? 1 : 0;
+}
+
 /** Why a name can't be stored, or null if it can. Length counts characters. */
 export function validateName(name: string): NameProblem | null {
   const cleaned = cleanName(name);

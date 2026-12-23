@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   cleanName,
+  compareNames,
   MAX_NAME_LENGTH,
   nameKey,
   namesClash,
@@ -170,5 +171,23 @@ describe("invisible characters", () => {
 
   it("keep the joiner inside an emoji sequence", () => {
     expect(cleanName("Sel 🧑\u200d🍳")).toBe("Sel 🧑\u200d🍳");
+  });
+});
+
+describe("compareNames", () => {
+  it("sorts without accents and capitals, then by the exact spelling", () => {
+    const sorted = ["Zeste", "Pâté", "écorce", "pate", "Ail", "Pâte"];
+    expect([...sorted].reverse().sort(compareNames)).toEqual([
+      "Ail",
+      "écorce",
+      "pate",
+      "Pâte",
+      "Pâté",
+      "Zeste",
+    ]);
+  });
+
+  it("gives 0 for names that differ only by capitals or spaces", () => {
+    expect(compareNames("Ail", " AIL ")).toBe(0);
   });
 });

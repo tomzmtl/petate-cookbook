@@ -15,7 +15,7 @@ import {
 } from "../lib/list/optimistic";
 import type { Move } from "../lib/list/order";
 import type { CatalogItem, ListEntry, ListState } from "../lib/list/types";
-import { nameKey, uniqueKey } from "../lib/normalize";
+import { compareNames } from "../lib/normalize";
 import { getJson, postJson, type ApiResult } from "./api";
 
 export const FAILED = "La modification n’a pas pu être enregistrée.";
@@ -68,7 +68,11 @@ export function useListSync(initial: ListState) {
         if (result?.ok) {
           s.server = result.data.entries;
           const product = result.data.product;
-          if (product) s.catalog = [...s.catalog, product].sort(alphabetical);
+          if (product) {
+            s.catalog = [...s.catalog, product].sort((a, b) =>
+              compareNames(a.name, b.name),
+            );
+          }
           s.catalog = withPositions(s.catalog, s.server);
           s.message = null;
         } else if (result?.status === 401) {
@@ -196,14 +200,6 @@ export function useListSync(initial: ListState) {
       });
     },
   };
-}
-
-/** The catalog's order: by name without accents or capitals, as on the server. */
-function alphabetical(a: CatalogItem, b: CatalogItem): number {
-  const [ka, kb] = [nameKey(a.name), nameKey(b.name)];
-  if (ka !== kb) return ka < kb ? -1 : 1;
-  const [ua, ub] = [uniqueKey(a.name), uniqueKey(b.name)];
-  return ua < ub ? -1 : ua > ub ? 1 : 0;
 }
 
 function hasMessage(body: unknown): body is { message: string } {
