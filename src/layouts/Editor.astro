@@ -1,0 +1,34 @@
+---
+// The recipe editor (spec/SPEC-recipe-editor.md), for a new recipe and for one
+// that exists. As in src/pages/liste.astro, <RecipeEditor> has no `client:`
+// directive on purpose: Astro renders it as plain HTML, and
+// src/scripts/recipe-editor.tsx hydrates it from the JSON block below.
+import Base from "./Base.astro";
+import RecipeEditor from "../islands/editor/RecipeEditor";
+import { writeDataBlock } from "../lib/list/data-block";
+import { pageTitle } from "../lib/recipes/editor-form";
+import type { EditorProps } from "../lib/recipes/types";
+import "../styles/editeur.css";
+
+type Props = EditorProps;
+
+const { recipe, catalog, unitWords } = Astro.props;
+const props: EditorProps = { recipe, catalog, unitWords };
+---
+
+<Base title={pageTitle(recipe.version === null ? null : recipe)}>
+  <main>
+    <div id="editeur-root">
+      <RecipeEditor {...props} />
+    </div>
+    <script
+      type="application/json"
+      id="editeur-data"
+      set:html={writeDataBlock(props)}
+    ></script>
+  </main>
+</Base>
+
+<script>
+  import "../scripts/recipe-editor";
+</script>

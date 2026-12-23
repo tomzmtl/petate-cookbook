@@ -113,6 +113,8 @@ describe("every page in src/pages", () => {
     "/": "public-page",
     "/connexion": "public",
     "/deconnexion": "private-page",
+    "/editeur": "private-page",
+    "/editeur/[id]": "private-page",
     "/inventaire": "private-page",
     "/inventaire/[id]": "private-page",
     "/liste": "private-page",

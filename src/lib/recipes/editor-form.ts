@@ -154,6 +154,19 @@ export function leaveSlug(form: Form, draft: boolean): Form {
   return refreshTexts(form, { ...form, slug, slugFollows: true });
 }
 
+/** Of the browser, and of the page. It names the saved recipe. */
+export function pageTitle(saved: { name: string } | null): string {
+  return saved ? `Modifier : ${saved.name}` : "Nouvelle recette";
+}
+
+/** Whether a save with this address breaks the links that people have. */
+export function breaksLinks(
+  slug: string,
+  saved: { slug: string; draft: boolean } | null,
+): boolean {
+  return saved !== null && !saved.draft && slug !== saved.slug;
+}
+
 // ---- The ingredient rows ----
 
 export function changeRow(

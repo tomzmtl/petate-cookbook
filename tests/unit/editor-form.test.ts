@@ -3,6 +3,7 @@ import {
   addRow,
   addStep,
   backspaceStep,
+  breaksLinks,
   changeName,
   changeRow,
   changeSlug,
@@ -17,6 +18,7 @@ import {
   markGone,
   moveRow,
   moveStep,
+  pageTitle,
   pasteIntoStep,
   problemText,
   removeLabel,
@@ -982,5 +984,27 @@ describe("fingerprint", () => {
   it("is the same again when a change is undone", () => {
     const there = changeRow(state, key, { note: "x" });
     expect(fingerprint(changeRow(there, key, { note: "" }))).toBe(mark);
+  });
+});
+
+describe("pageTitle", () => {
+  it("has the saved name, not the one that the owner types", () => {
+    expect(pageTitle(null)).toBe("Nouvelle recette");
+    expect(pageTitle({ name: "Soupe" })).toBe("Modifier : Soupe");
+  });
+});
+
+describe("breaksLinks", () => {
+  const published = { slug: "soupe", draft: false };
+
+  it("is true for another address of a published recipe", () => {
+    expect(breaksLinks("veloute", published)).toBe(true);
+    expect(breaksLinks("", published)).toBe(true);
+  });
+
+  it("is false for the same address, a draft and a new recipe", () => {
+    expect(breaksLinks("soupe", published)).toBe(false);
+    expect(breaksLinks("veloute", { slug: "soupe", draft: true })).toBe(false);
+    expect(breaksLinks("veloute", null)).toBe(false);
   });
 });

@@ -1,0 +1,37 @@
+---
+// Private (signed in only): not on the public allowlist in
+// src/lib/server/auth/routes.ts. The editor of the recipe with this id
+// (spec/SPEC-recipe-editor.md). The address has the id and not the slug, so it
+// stays correct when the slug changes.
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import Editor from "../../layouts/Editor.astro";
+import { listProducts } from "../../lib/server/catalog/products";
+import { getRecipeById, listUnitWords } from "../../lib/server/recipes/recipes";
+
+const [recipe, products, unitWords] = await Promise.all([
+  getRecipeById(env.DB, Astro.params.id ?? ""),
+  listProducts(env.DB),
+  listUnitWords(env.DB),
+]);
+if (!recipe) Astro.response.status = 404;
+
+const catalog = products.map(({ id, name, variants }) => ({
+  id,
+  name,
+  variants,
+}));
+---
+
+{recipe ? (
+  <Editor recipe={recipe} catalog={catalog} unitWords={unitWords} />
+) : (
+  <Base title="Recette introuvable">
+    <main>
+      <p>
+        <a href="/">← Recettes</a>
+      </p>
+      <p>Recette introuvable.</p>
+    </main>
+  </Base>
+)}

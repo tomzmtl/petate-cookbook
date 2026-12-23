@@ -1,0 +1,32 @@
+---
+// Private (signed in only): not on the public allowlist in
+// src/lib/server/auth/routes.ts. The editor with a new, empty recipe. The page
+// makes the id, so a second try of a first save can't make a second recipe
+// (spec/SPEC-recipe-editor.md, "Save").
+import { env } from "cloudflare:workers";
+import Editor from "../../layouts/Editor.astro";
+import type { EditorProps } from "../../lib/recipes/types";
+import { listProducts } from "../../lib/server/catalog/products";
+import { listUnitWords } from "../../lib/server/recipes/recipes";
+
+const [products, unitWords] = await Promise.all([
+  listProducts(env.DB),
+  listUnitWords(env.DB),
+]);
+const catalog = products.map(({ id, name, variants }) => ({
+  id,
+  name,
+  variants,
+}));
+const recipe: EditorProps["recipe"] = {
+  id: crypto.randomUUID(),
+  version: null,
+  name: "",
+  slug: "",
+  draft: true,
+  steps: [],
+  lines: [],
+};
+---
+
+<Editor recipe={recipe} catalog={catalog} unitWords={unitWords} />

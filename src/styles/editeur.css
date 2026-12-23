@@ -1,0 +1,197 @@
+/* The recipe editor (/editeur), used on a PC with a mouse and a keyboard. */
+
+/* The browser keeps the field with the focus above the actions, which stay at
+   the bottom of the window. */
+html {
+  scroll-padding-bottom: 6rem;
+}
+
+.recipe-editor {
+  --line: #e6dfd2;
+  --muted: #6b6358;
+  max-width: 68rem;
+  margin-inline: auto;
+}
+
+.recipe-editor p {
+  margin: 0;
+}
+
+.recipe-editor header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) / 2) var(--space);
+  margin-block: calc(var(--space) / 2) var(--space);
+}
+
+.recipe-editor h1,
+.recipe-editor h2 {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.recipe-editor h1 {
+  font-size: 2rem;
+}
+
+.recipe-editor h2 {
+  font-size: 1.5rem;
+}
+
+.recipe-editor .state {
+  flex: none;
+  padding: 0 0.6em;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.recipe-editor fieldset {
+  display: grid;
+  gap: var(--space);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.recipe-editor section {
+  display: grid;
+  gap: calc(var(--space) / 2);
+  min-width: 0;
+  padding-block-start: var(--space);
+}
+
+/* ---- The controls ---- */
+
+.recipe-editor input,
+.recipe-editor textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--muted);
+  border-radius: 0.3rem;
+  background: #fff;
+  color: var(--color-text);
+}
+
+.recipe-editor button {
+  justify-self: start;
+  border: 1px solid var(--muted);
+  border-radius: 0.3rem;
+  background: #fff;
+  color: var(--color-text);
+}
+
+.recipe-editor button:disabled {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.recipe-editor .remove {
+  width: 2.75rem;
+  padding: 0;
+  border-color: transparent;
+  background: var(--color-bg);
+  color: var(--muted);
+  font-size: 1.25rem;
+}
+
+.recipe-editor .remove:hover {
+  border-color: var(--muted);
+  color: var(--color-text);
+}
+
+.recipe-editor .field {
+  display: grid;
+  gap: calc(var(--space) / 4);
+  max-width: 44rem;
+}
+
+.recipe-editor label {
+  font-weight: 600;
+}
+
+.recipe-editor .address {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) / 4);
+}
+
+.recipe-editor .address span {
+  flex: none;
+  color: var(--muted);
+}
+
+/* ---- The steps ---- */
+
+.recipe-editor .steps {
+  display: grid;
+  gap: calc(var(--space) / 2);
+  max-width: 50rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipe-editor .step {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) 2.75rem;
+  column-gap: calc(var(--space) / 2);
+}
+
+.recipe-editor .step .number {
+  padding-block: 0.6em;
+  text-align: end;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.recipe-editor .step .error {
+  grid-column: 2;
+}
+
+/* The field grows with its text, with no script: a hidden copy of the text is
+   in the same cell and gives the height. Both must break their lines at the
+   same places. */
+.recipe-editor .grow {
+  display: grid;
+  min-width: 0;
+}
+
+.recipe-editor .grow::after {
+  content: attr(data-value) " ";
+  visibility: hidden;
+}
+
+.recipe-editor .grow::after,
+.recipe-editor .grow textarea {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.6em 0.8em;
+  border: 1px solid var(--muted);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.recipe-editor .grow textarea {
+  overflow: hidden;
+  resize: none;
+}
+
+/* ---- The actions ---- */
+
+.recipe-editor .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding-block: calc(var(--space) / 2);
+  border-top: 1px solid var(--line);
+  background: var(--color-bg);
+}
