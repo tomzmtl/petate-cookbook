@@ -16,7 +16,15 @@ import { pasteSteps, readQuantity, readUnit } from "./typed";
 import type { CatalogProduct, EditorProps, RecipeLine } from "./types";
 import { MEASURES } from "./units";
 
-export type RowField = "quantity" | "unit" | "item" | "variant" | "note";
+/** In the order of the page. */
+export const ROW_FIELDS = [
+  "quantity",
+  "unit",
+  "item",
+  "variant",
+  "note",
+] as const;
+export type RowField = (typeof ROW_FIELDS)[number];
 
 export interface Row {
   key: string;
@@ -563,6 +571,20 @@ export function checkOnLeave(form: Form, key: string, field?: string): Form {
         : step,
     ),
   };
+}
+
+/** After a refused save: the first field with an error gets the focus. */
+export function focusFirstError(form: Form): Form {
+  const ids = [
+    form.errors.name && "recipe-name",
+    form.errors.slug && "recipe-slug",
+    ...form.rows.flatMap(({ key, errors }) =>
+      ROW_FIELDS.map((field) => errors[field] && fieldId(key, field)),
+    ),
+    ...form.steps.map(({ key, error }) => error && fieldId(key, "step")),
+  ];
+  const id = ids.find(Boolean);
+  return id ? { ...form, focus: { id } } : form;
 }
 
 // The functions below keep an error only while the same problem is there. A

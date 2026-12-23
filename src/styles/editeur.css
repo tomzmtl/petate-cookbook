@@ -343,7 +343,32 @@ html {
   position: sticky;
   bottom: 0;
   z-index: 1;
+  display: grid;
+  gap: calc(var(--space) / 2);
   padding-block: calc(var(--space) / 2);
   border-top: 1px solid var(--line);
   background: var(--color-bg);
+}
+
+.recipe-editor .actions > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(var(--space) / 2) var(--space);
+}
+
+.recipe-editor .actions .save {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-bg);
+}
+
+.recipe-editor .actions .save:disabled {
+  border-color: var(--line);
+  background: #fff;
+  color: var(--muted);
+}
+
+.recipe-editor .actions .unsaved {
+  color: var(--muted);
 }

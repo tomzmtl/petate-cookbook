@@ -14,6 +14,7 @@ import {
   chooseVariant,
   creationErrorOf,
   fingerprint,
+  focusFirstError,
   type Form,
   initialForm,
   isFreeLabel,
@@ -1120,5 +1121,34 @@ describe("chooseInMenu", () => {
     expect(chooseInMenu(gone, key, null, without(noires)).focus).toBeNull();
     expect(chooseInMenu(start, key, null, without(vertes)).focus).toBeNull();
     expect(chooseInMenu(start, key, noires, catalog).focus).toBeNull();
+  });
+});
+
+describe("focusFirstError", () => {
+  const focusOf = (state: Form) =>
+    focusFirstError(toRequest(state, true).form).focus?.id;
+
+  it("goes through the page from top to bottom", () => {
+    const lines = [line({ label: "Ail" }), line({ note: "x" })];
+    const steps = ["Cuire.", "x".repeat(2001)];
+    const state = form({ name: "", slug: "", lines, steps });
+    expect(focusOf(state)).toBe("recipe-name");
+    expect(focusOf(changeName(state, "Soupe", false))).toBe("recipe-slug");
+    const texts = form({ lines, steps });
+    expect(focusOf(texts)).toBe(`${keyOf(texts, 1)}-item`);
+    const rows = form({ steps });
+    expect(focusOf(rows)).toBe(`${rows.steps[1].key}-step`);
+  });
+
+  it("takes the first field of a row", () => {
+    const row = { quantity: "x", note: "y".repeat(201) };
+    const state = form();
+    const bad = changeRow(state, keyOf(state), row);
+    expect(focusOf(bad)).toBe(`${keyOf(state)}-quantity`);
+  });
+
+  it("changes nothing if no field has an error", () => {
+    const state = form();
+    expect(focusFirstError(state)).toBe(state);
   });
 });

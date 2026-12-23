@@ -17,13 +17,14 @@ import { isDraft } from "../../lib/recipes/editor-session";
 import { searchable } from "../../lib/recipes/item-choices";
 import type { EditorProps } from "../../lib/recipes/types";
 import { MEASURES } from "../../lib/recipes/units";
+import EditorActions from "./EditorActions";
 import IngredientRow, { UNITS_ID } from "./IngredientRow";
 import StepRow from "./StepRow";
 import { useRecipeEditor } from "./useRecipeEditor";
 
 export default function RecipeEditor(props: EditorProps) {
-  const { session, edit, createProduct, createVariant } =
-    useRecipeEditor(props);
+  const editor = useRecipeEditor(props);
+  const { session, edit, createProduct, createVariant } = editor;
   const { form, saved, catalog } = session;
   // Once for each catalog, not on every keystroke.
   const items = useMemo(() => searchable(catalog), [catalog]);
@@ -143,6 +144,11 @@ export default function RecipeEditor(props: EditorProps) {
               />
             ))}
           </ul>
+          {form.errors.lines && (
+            <p className="error" role="alert">
+              {form.errors.lines}
+            </p>
+          )}
           <button
             type="button"
             id="add-row"
@@ -164,10 +170,22 @@ export default function RecipeEditor(props: EditorProps) {
               />
             ))}
           </ol>
+          {form.errors.steps && (
+            <p className="error" role="alert">
+              {form.errors.steps}
+            </p>
+          )}
           <button type="button" id="add-step" onClick={() => edit(addStep)}>
             Ajouter une étape
           </button>
         </section>
+
+        <EditorActions
+          session={session}
+          dirty={editor.dirty}
+          onRun={(action, mode) => void editor.run(action, mode)}
+          onReload={editor.reload}
+        />
       </fieldset>
     </div>
   );

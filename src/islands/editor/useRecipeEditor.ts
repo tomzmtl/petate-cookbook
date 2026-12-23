@@ -1,18 +1,32 @@
 // The state of the recipe editor in the page. The rules are in
 // src/lib/recipes/editor-form.ts and editor-session.ts: this hook only keeps
 // the session, and does what needs the browser.
-import { type KeyboardEvent, useLayoutEffect, useReducer, useRef } from "react";
+import {
+  type KeyboardEvent,
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+} from "react";
 import {
   choose,
   chooseVariant,
   creationErrorOf,
+  focusFirstError,
   type Form,
   markGone,
+  pageTitle,
   setCreation,
+  settleRow,
 } from "../../lib/recipes/editor-form";
 import {
+  type Action,
+  applyAnswer,
   editForm,
   initialSession,
+  isDirty,
+  type Mode,
+  prepareSave,
   type Session,
 } from "../../lib/recipes/editor-session";
 import {
@@ -31,6 +45,13 @@ interface Creation {
   /** The row that asked for it. */
   key: string;
   done: Promise<boolean>;
+}
+
+/** The browser asks before it leaves the page. */
+function warnBeforeLeaving(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  // For the browsers that don't know preventDefault here.
+  event.returnValue = true;
 }
 
 export function useRecipeEditor(props: EditorProps) {
@@ -78,6 +99,8 @@ export function useRecipeEditor(props: EditorProps) {
     async function run() {
       edit((form) => setCreation(form, key, kind));
       const result = await postJson<T>(path, { name });
+      // A row has one creation at a time.
+      creations.current = creations.current.filter((one) => one.key !== key);
       const error = result.ok ? null : creationErrorOf(kind, result);
       const ended = editForm(state.current!, (form) =>
         setCreation(form, key, null, error),
@@ -86,12 +109,9 @@ export function useRecipeEditor(props: EditorProps) {
       render();
       return result.ok;
     }
-    const creation = { key, done: run() };
-    creations.current.push(creation);
-    void creation.done.finally(() => {
-      creations.current = creations.current.filter((one) => one !== creation);
-    });
-    return creation.done;
+    const done = run();
+    creations.current.push({ key, done });
+    return done;
   }
 
   const rowOf = (key: string) =>
@@ -150,7 +170,92 @@ export function useRecipeEditor(props: EditorProps) {
     );
   }
 
-  return { session, edit, createProduct, createVariant };
+  function show(next: Session) {
+    state.current = next;
+    render();
+  }
+
+  /** The focus goes to the first error, if the page refused a field. */
+  function withFocus(next: Session): Session {
+    return next.refusals.some(({ kind }) => kind === "fields")
+      ? { ...next, form: focusFirstError(next.form) }
+      : next;
+  }
+
+  /** False if a creation failed: its row says it. */
+  async function creationsDone(): Promise<boolean> {
+    while (creations.current.length > 0) {
+      const running = creations.current;
+      const results = await Promise.all(running.map(({ done }) => done));
+      if (running.some(({ key }, index) => !results[index] && rowOf(key))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async function run(action: Action, mode: Mode): Promise<void> {
+    if (state.current!.busy) return;
+    // Now, so a second Cmd+S does nothing while this one waits.
+    show({ ...state.current!, busy: "save" });
+    const { catalog } = state.current!;
+    edit((form) =>
+      form.rows.reduce((next, { key }) => settleRow(next, key, catalog), form),
+    );
+    if (!(await creationsDone())) {
+      return show({ ...state.current!, busy: null });
+    }
+
+    const { session, sent } = prepareSave(state.current!, action, mode);
+    show(withFocus(session));
+    if (!sent) return;
+    const result = await postJson<{ version: number }>(
+      `/api/recettes/${session.id}`,
+      sent.body,
+    );
+    show(withFocus(applyAnswer(state.current!, sent, result)));
+    const path = `/editeur/${session.id}`;
+    // A reload then opens the recipe.
+    if (result.ok && location.pathname !== path) {
+      history.replaceState(null, "", path);
+    }
+  }
+
+  // Cmd+S and Ctrl+S, which never open the browser's own window.
+  const save = useRef(run);
+  save.current = run;
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey)) return;
+      if (event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() !== "s") return;
+      event.preventDefault();
+      if (!event.repeat) void save.current("save", "normal");
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const title = pageTitle(session.saved);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  const dirty = isDirty(session);
+  useEffect(() => {
+    if (!dirty) return;
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [dirty]);
+
+  /** "Recharger": the stored recipe, with no warning. */
+  function reload() {
+    window.removeEventListener("beforeunload", warnBeforeLeaving);
+    // Not location.reload(): Firefox can put the old texts back in the fields.
+    location.replace(`/editeur/${session.id}`);
+  }
+
+  return { session, dirty, edit, createProduct, createVariant, run, reload };
 }
 
 /**

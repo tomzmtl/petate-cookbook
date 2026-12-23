@@ -19,6 +19,7 @@ import {
   removeLink,
   removeRow,
   type Row,
+  ROW_FIELDS,
   type RowField,
   variantMenu,
 } from "../../lib/recipes/editor-form";
@@ -30,8 +31,6 @@ import { type Edit, isComposing } from "./useRecipeEditor";
 
 /** The id of the one <datalist> of all rows. */
 export const UNITS_ID = "unit-words";
-
-const FIELDS: RowField[] = ["quantity", "unit", "item", "variant", "note"];
 
 interface Props {
   row: Row;
@@ -163,7 +162,7 @@ export default function IngredientRow(props: Props) {
           </>
         )}
       </div>
-      {FIELDS.map(
+      {ROW_FIELDS.map(
         (field) =>
           errors[field] && (
             <p className="error" id={errorId(field)} key={field}>
