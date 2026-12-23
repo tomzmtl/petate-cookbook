@@ -1250,6 +1250,151 @@ test.describe("la mise en page de l’éditeur", () => {
       expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
     }
   });
+
+  test("the field with the focus stays above the actions when they grow, and with each Tab after that", async ({
+    page,
+    baseURL,
+  }) => {
+    const lines = Array.from({ length: 20 }, (_, index) =>
+      line({ label: `Couvert ${index + 1}` }),
+    );
+    for (const width of [1280, 1000]) {
+      await page.setViewportSize({ width, height: 800 });
+      const name = `Champ couvert ${width}`;
+      const { id, version } = await saveRecipe(page.request, baseURL!, {
+        name,
+        lines,
+      });
+      await open(page, id);
+      const note = field(page, "Note, ingrédient 10");
+      await note.fill("Du vieil onglet.");
+      // Just above the actions, where the owner can still see it.
+      await note.evaluate((element) => {
+        const bar = document.querySelector(".recipe-editor .actions")!;
+        const gap =
+          bar.getBoundingClientRect().top -
+          element.getBoundingClientRect().bottom;
+        scrollBy(0, 4 - gap);
+      });
+      await expectVisible(page, note);
+      const before = (await actions(page).boundingBox())!.height;
+
+      await saveRecipe(page.request, baseURL!, { id, version, name, lines });
+      await page.keyboard.press("ControlOrMeta+s");
+
+      await expect(page.getByText(CHANGED)).toBeVisible();
+      expect((await actions(page).boundingBox())!.height).toBeGreaterThan(
+        before,
+      );
+      await expect(note).toBeFocused();
+      await expectVisible(page, note);
+      // The browser scrolls for the higher bar too.
+      for (let stops = 0; stops < 15; stops++) {
+        await page.keyboard.press("Alt+Tab");
+        await expectVisible(page, page.locator(":focus"));
+      }
+    }
+  });
+
+  test("the search results open where the window has the place, in each row, and the page does not move", async ({
+    page,
+    baseURL,
+  }) => {
+    // Enough products for a list of the full height.
+    for (let number = 10; number < 20; number++) {
+      await addProduct(page.request, baseURL!, `Topinambour placé ${number}`);
+    }
+    const { id } = await saveRecipe(page.request, baseURL!, {
+      name: "Résultats placés",
+      lines: Array.from({ length: 20 }, (_, index) =>
+        line({ label: `Rang ${index + 1}` }),
+      ),
+    });
+    for (const width of [1280, 1000]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const [recipe, number] of [
+        [undefined, 1],
+        [id, 1],
+        [id, 10],
+        [id, 20],
+      ] as const) {
+        await open(page, recipe);
+        const item = field(page, `Ingrédient ${number}`);
+        // The lowest place where the owner sees the full field.
+        await item.evaluate((one) => one.scrollIntoView({ block: "end" }));
+        await item.click();
+        await page.keyboard.press("ControlOrMeta+a");
+        const scrolled = await page.evaluate(() => scrollY);
+
+        await page.keyboard.type("topinambour pl");
+
+        const list = page.getByRole("listbox");
+        await expect(list.getByRole("option")).toHaveCount(11);
+        await expectVisible(page, list);
+        await expectVisible(page, item);
+        // Not a visible list with the place of one or two results.
+        expect((await list.boundingBox())!.height).toBeGreaterThan(300);
+        expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+
+        await page
+          .getByRole("option", { name: "Topinambour placé 11" })
+          .click();
+        await expect(item).toHaveValue("Topinambour placé 11");
+      }
+    }
+  });
+
+  test("a save with more than 100 ingredients or steps shows its reason, and works again without the last one", async ({
+    page,
+    baseURL,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const saves = countSaves(page);
+    for (const { name, lines, steps, add, last, message, remove } of [
+      {
+        name: "Cent ingrédients",
+        lines: Array.from({ length: 100 }, () => line({ label: "Sel" })),
+        steps: ["Cuire."],
+        add: "Ajouter un ingrédient",
+        last: "Ingrédient 101",
+        message: "100 ingrédients au maximum.",
+        remove: "Retirer l’ingrédient 101",
+      },
+      {
+        name: "Cent étapes",
+        lines: [line({ label: "Sel" })],
+        steps: Array.from({ length: 100 }, () => "Cuire."),
+        add: "Ajouter une étape",
+        last: "Étape 101",
+        message: "100 étapes au maximum.",
+        remove: "Retirer l’étape 101",
+      },
+    ]) {
+      const { id } = await saveRecipe(page.request, baseURL!, {
+        name,
+        lines,
+        steps,
+      });
+      await open(page, id);
+      await button(page, add).click();
+      await field(page, last).fill("De trop");
+      // Far from the message.
+      await field(page, "Nom").click();
+      const sent = saves();
+
+      await page.keyboard.press("ControlOrMeta+s");
+
+      await expect(button(page, add)).toBeFocused();
+      await expectVisible(page, page.getByText(message));
+      await expect(button(page, add)).toHaveAccessibleDescription(message);
+      await expect(field(page, last)).toHaveValue("De trop");
+      expect(saves()).toBe(sent);
+
+      await button(page, remove).click();
+      await page.keyboard.press("ControlOrMeta+s");
+      await expect(status(page)).toHaveText("Enregistré");
+    }
+  });
 });
 
 // ---- The page ----
@@ -1285,6 +1430,20 @@ function row(page: Page, number: number): Locator {
 
 function status(page: Page): Locator {
   return page.locator(".recipe-editor .actions").getByRole("status");
+}
+
+function actions(page: Page): Locator {
+  return page.locator(".recipe-editor .actions");
+}
+
+/** All of it is in the window, and the bar with the actions covers none. */
+async function expectVisible(page: Page, element: Locator) {
+  await expect(async () => {
+    const box = (await element.boundingBox())!;
+    const bar = (await actions(page).boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+  }).toPass({ timeout: 2000 });
 }
 
 function state(page: Page): Locator {
