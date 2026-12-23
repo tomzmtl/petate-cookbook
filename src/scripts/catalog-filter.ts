@@ -10,6 +10,7 @@ const URL_DELAY_MS = 300;
 
 const field = document.querySelector<HTMLInputElement>("#q");
 const list = document.querySelector<HTMLElement>(".products");
+const search = document.querySelector<HTMLButtonElement>("button.search");
 const create = document.querySelector<HTMLButtonElement>("button.create");
 const noMatch = document.querySelector<HTMLElement>(".no-match");
 const rows = [
@@ -66,12 +67,20 @@ function withQuery(href: string, query: string): string {
 }
 
 if (field) {
+  // The list filters by itself now. Hidden for the eyes, the keyboard and a
+  // screen reader, but not with `hidden`: an old WebKit can skip a submit button
+  // that is not rendered, and Enter would then create a product.
+  if (search) {
+    search.classList.add("visually-hidden");
+    search.tabIndex = -1;
+    search.setAttribute("aria-hidden", "true");
+  }
   field.addEventListener("input", () => apply(field.value));
   // Text typed before this script arrived (slow connection).
   if (field.value !== (new URL(location.href).searchParams.get("q") ?? "")) {
     apply(field.value);
   }
-  // A product link carries the search, so its "← Inventaire" keeps it. Set
+  // A product link carries the search, so its way back keeps it. Set
   // when followed, rather than rewriting every link on each keystroke.
   list?.addEventListener("click", (event) => {
     const link = (event.target as Element).closest("a");

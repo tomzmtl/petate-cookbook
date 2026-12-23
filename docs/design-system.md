@@ -199,6 +199,10 @@ In the read mode, the bar takes the safe area at the top. The bar and the two pa
 - Normal: the "×" is the one of the browser. It works without JavaScript.
 - With our own "×", `.search-field.clearable`: an `.icon-button` in the container clears the field. The one of the browser does not show. There is never more than one "×". The icon button keeps the border of the field in view, and shows only when the field has a text.
 
+After the field, "Rechercher" is a secondary button and "Créer « … »" is the primary one. When the list filters by itself, the script gives "Rechercher" the class `visually-hidden`, `tabindex="-1"` and `aria-hidden="true"`. It stays the first button of the form, so that Enter searches and never creates.
+
+**Product**, a `.row` of the list on `/inventaire` (`src/pages/inventaire/index.astro`). One link for the full row, with the ink colour and no underline: the name, then its variants under it, small and muted.
+
 **Check circle**, `.check-circle`. An empty circle, or a filled one with a check mark (`.checked`). It is a picture in the button of a row: `aria-hidden="true"`, and the button says the state.
 
 **Article**, `.entry` in `src/styles/liste.css`, in a `.row` of the shopping list. One button for the full row, with no visible border: the check circle, then the name with its recipes under it, small and muted. A tap moves it to the cart or back. In the cart, it is muted and its name has a line through it, but the recipes do not. On the list, a drag handle follows it. The focus ring is inside the row, or the next row covers it.

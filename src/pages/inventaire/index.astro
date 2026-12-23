@@ -4,10 +4,13 @@
 // One GET form searches (?q=), and its "Créer « … »" button posts the same
 // field back here. Every row is always rendered and the ones that don't match
 // get `hidden`; src/scripts/catalog-filter.ts re-applies the same rules on
-// each keystroke, and without JavaScript, Enter still searches.
+// each keystroke and hides "Rechercher". Without JavaScript, that button and
+// Enter still search.
 import { env } from "cloudflare:workers";
+import Icon from "../../components/Icon.astro";
 import PageTop from "../../components/PageTop.astro";
 import Base from "../../layouts/Base.astro";
+import { search as searchIcon } from "../../lib/icons";
 import {
   handleInventoryPost,
   type FormOutcome,
@@ -63,81 +66,91 @@ const offerCreate = canCreate(
 <Base title="Inventaire">
   <PageTop current="inventaire" exact signedIn />
   <main>
-    <h1>Inventaire</h1>
+    <div class="card">
+      <h1>Inventaire</h1>
 
-    <form method="get" class="find">
-      <label for="q">Rechercher ou ajouter</label>
-      <input
-        id="q"
-        name="q"
-        type="search"
-        value={query}
-        maxlength={MAX_QUERY_LENGTH}
-        autocomplete="off"
-        autocapitalize="sentences"
-        aria-invalid={invalid ? "true" : undefined}
-        aria-describedby={invalid ? "q-error" : undefined}
-      />
-      {invalid && (
-        <p id="q-error" class="error" role="alert">
-          {invalid.message}
-          {invalid.existing && (
-            <>
-              {" "}
-              <a href={`/inventaire/${invalid.existing.id}`}>
-                Ouvrir « {invalid.existing.name} »
-              </a>
-            </>
-          )}
-        </p>
-      )}
-      <div class="actions">
-        <!-- First, so Enter searches rather than creates. -->
-        <button type="submit">Rechercher</button>
-        <button
-          type="submit"
-          formmethod="post"
-          name="intent"
-          value="create"
-          class="create"
-          hidden={!offerCreate}
-        >
-          Créer « {cleanName(query)} »
-        </button>
-      </div>
-    </form>
-
-    {products.length === 0 ? (
-      <p class="empty">L’inventaire est vide.</p>
-    ) : (
-      <ul class="products">
-        {rows.map((product) => (
-          <li
-            hidden={!product.shown}
-            data-name={product.name}
-            data-variants={JSON.stringify(product.variants.map((v) => v.name))}
+      <form method="get" class="find">
+        <label for="q">Rechercher ou ajouter</label>
+        <div class="search-field">
+          <Icon shape={searchIcon} />
+          <input
+            id="q"
+            name="q"
+            type="search"
+            value={query}
+            maxlength={MAX_QUERY_LENGTH}
+            autocomplete="off"
+            autocapitalize="sentences"
+            aria-invalid={invalid ? "true" : undefined}
+            aria-describedby={invalid ? "q-error" : undefined}
+          />
+        </div>
+        {invalid && (
+          <p id="q-error" class="error" role="alert">
+            {invalid.message}
+            {invalid.existing && (
+              <>
+                {" "}
+                <a href={`/inventaire/${invalid.existing.id}`}>
+                  Ouvrir « {invalid.existing.name} »
+                </a>
+              </>
+            )}
+          </p>
+        )}
+        <div class="actions">
+          <!-- First, so Enter searches rather than creates. -->
+          <button type="submit" class="search">
+            Rechercher
+          </button>
+          <button
+            type="submit"
+            formmethod="post"
+            name="intent"
+            value="create"
+            class="primary create"
+            hidden={!offerCreate}
           >
-            <a href={`/inventaire/${product.id}${search}`}>
-              <span class="name">{product.name}</span>
-              {product.variants.length > 0 && (
-                <span class="variants">
-                  {product.variants.map((v) => v.name).join(" · ")}
-                </span>
-              )}
-            </a>
-          </li>
-        ))}
-      </ul>
-    )}
-    <p class="empty no-match" hidden={!noMatch}>
-      Aucun produit ne correspond à « {cleanName(query)} ».
-    </p>
+            Créer « {cleanName(query)} »
+          </button>
+        </div>
+      </form>
 
-    <form method="post" action="/deconnexion" class="sign-out">
-      <button type="submit" class="quiet">
-        Se déconnecter
-      </button>
-    </form>
+      {products.length === 0 ? (
+        <p class="empty">L’inventaire est vide.</p>
+      ) : (
+        <ul class="products" role="list">
+          {rows.map((product) => (
+            <li
+              class="row"
+              hidden={!product.shown}
+              data-name={product.name}
+              data-variants={JSON.stringify(
+                product.variants.map((v) => v.name),
+              )}
+            >
+              <a href={`/inventaire/${product.id}${search}`}>
+                <span class="name">{product.name}</span>
+                {product.variants.length > 0 && (
+                  <span class="variants">
+                    {product.variants.map((v) => v.name).join(" · ")}
+                  </span>
+                )}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p class="empty no-match" hidden={!noMatch}>
+        Aucun produit ne correspond à « {cleanName(query)} ».
+      </p>
+
+      <form method="post" action="/deconnexion" class="sign-out">
+        <button type="submit" class="quiet">
+          Se déconnecter
+        </button>
+      </form>
+    </div>
   </main>
 </Base>
 
@@ -147,12 +160,8 @@ const offerCreate = canCreate(
 
 <style>
   main {
-    max-width: 40rem;
-  }
-
-  .sign-out {
-    justify-items: start;
-    margin-top: var(--space-5);
+    max-width: 48rem;
+    margin-inline: auto;
   }
 
   /* A long « Créer » label goes to its own line rather than squeezing
@@ -160,28 +169,44 @@ const offerCreate = canCreate(
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: calc(var(--space) / 2);
+    gap: var(--space-2);
   }
 
   .products {
     list-style: none;
-    margin: var(--space) 0 0;
+    margin: var(--space-4) 0 0;
     padding: 0;
   }
 
   .products a {
     display: flex;
+    flex: 1;
     flex-direction: column;
     justify-content: center;
-    min-height: 2.75rem;
-    padding: 0.25rem 0;
-    border-bottom: 1px solid #e6dfd3;
+    min-width: 0;
+    min-height: var(--target);
+    padding-block: var(--space-1);
+    line-height: 1.3;
     color: inherit;
     text-decoration: none;
   }
 
   .variants {
-    font-size: 0.875rem;
-    color: #6b6257;
+    font-size: var(--size-small);
+    color: var(--color-muted);
+  }
+
+  .empty {
+    margin: var(--space-4) 0 0;
+  }
+
+  .sign-out {
+    justify-items: start;
+    margin-top: var(--space-5);
+  }
+
+  /* The text, and not the edge that nobody sees, is in line with the rows. */
+  .sign-out button {
+    margin-inline-start: calc(var(--space-4) * -1);
   }
 </style>
