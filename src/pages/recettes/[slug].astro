@@ -5,12 +5,13 @@
 // has no trace of these: an address that the public may not open answers exactly
 // as one that doesn't exist. This page writes only what is in the view.
 import { env } from "cloudflare:workers";
+import Icon from "../../components/Icon.astro";
 import Mark from "../../components/Mark.astro";
 import MouseOnly from "../../components/MouseOnly.astro";
 import PageTop from "../../components/PageTop.astro";
 import Base from "../../layouts/Base.astro";
 import { listEntries } from "../../lib/server/list/entries";
-import { basket, check, checkCircle, plus } from "../../lib/icons";
+import { basket, book, check, checkCircle, cross, plus } from "../../lib/icons";
 import { controlName } from "../../lib/recipes/control";
 import { getRecipe } from "../../lib/server/recipes/recipes";
 import { recipeView } from "../../lib/server/recipes/view";
@@ -29,6 +30,8 @@ const hasLines = view !== null && view.lines.length > 0;
 // Never for the public: the view has no control then.
 const hasControls = view !== null && view.lines.some((line) => line.control);
 const hasSteps = view !== null && view.steps.length > 0;
+// A recipe with nothing to read has no read mode.
+const canRead = hasLines || hasSteps;
 // The icon of each state of "add to list". Only a page with controls has them.
 const icons = { absent: plus, listed: checkCircle, added: check, cart: basket };
 ---
@@ -47,9 +50,32 @@ const icons = { absent: plus, listed: checkCircle, added: check, cart: basket };
         </a>
       </>
     )}
+    {/* Disabled until recipe-view.ts runs, as each ×2. */}
+    {canRead && (
+      <button type="button" class="primary open-reading" disabled>
+        <Icon shape={book} />
+        Mode lecture
+      </button>
+    )}
   </PageTop>
   {view ? (
     <main class="recipe">
+      {/* The read mode is this same page: recipe-view.ts shows the bar, and the
+        class `reading` on <html> changes the look. */}
+      {canRead && (
+        <div class="reading-bar" hidden>
+          <h1 tabindex="-1">{view.name}</h1>
+          {view.hasQuantity && (
+            <button type="button" class="double" aria-pressed="false" disabled>
+              ×2
+            </button>
+          )}
+          <button type="button" class="button quit">
+            <Icon shape={cross} />
+            Quitter
+          </button>
+        </div>
+      )}
       {view.draft && <Mark />}
       {hasControls && <style is:inline set:html={addToList} />}
       <div class="card">
@@ -73,7 +99,6 @@ const icons = { absent: plus, listed: checkCircle, added: check, cart: basket };
                     ×2
                   </span>
                 </h2>
-                {/* Disabled until recipe-double.ts runs. */}
                 {view.hasQuantity && (
                   <button
                     type="button"
@@ -179,8 +204,8 @@ const icons = { absent: plus, listed: checkCircle, added: check, cart: basket };
   )}
 </Base>
 
-{view?.hasQuantity && <script>
-  import "../../scripts/recipe-double";
+{canRead && <script>
+  import "../../scripts/recipe-view";
 </script>}
 
 {hasControls && <script>

@@ -10,8 +10,8 @@ const RECIPE = "/recettes/recette-de-budget";
 const KB = 1024;
 
 const PAGES = [
-  { path: RECIPE, signedIn: true, js: 3 },
-  { path: RECIPE, signedIn: false, js: 1 },
+  { path: RECIPE, signedIn: true, js: 4 },
+  { path: RECIPE, signedIn: false, js: 2 },
   { path: "/", signedIn: true, js: 0 },
   { path: "/", signedIn: false, js: 0 },
 ];

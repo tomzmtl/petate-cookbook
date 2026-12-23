@@ -16,6 +16,7 @@ The source for how the site looks and behaves. The code reads its values from `s
 | `src/styles/owner.css` | The components that only the owner sees. Only on private pages |
 | `src/styles/mark.css` | The component "Mark" alone. `owner.css` imports it |
 | `src/styles/navigation.css` | The navigation. Only `PageTop.astro` reads it, and writes it inline for the owner |
+| `src/styles/recette.css` | ×2, an ingredient, a step and the read mode. Public |
 | `src/lib/icons.ts`, `src/components/Icon.astro`, `src/islands/Icon.tsx` | The icons |
 
 ## Direction
@@ -154,11 +155,32 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 
 **Message**, `.error`. A text in the danger colour, next to its cause. For a field, `aria-describedby` names it. A message that comes after an action has `role="alert"`.
 
-**×2**, `.double` in `src/styles/recette.css`. A round button with `aria-pressed`. Filled when it is on. Disabled until its script runs.
+**×2**, `.double` in `src/styles/recette.css`. A round button with `aria-pressed`. Filled when it is on. Disabled until its script runs. A recipe has one next to "Ingrédients" and one in the bar of the read mode: they are one state, and only one of them shows.
 
 **Ingredient**, `.line` in `src/styles/recette.css`, in a `.row`. Two columns: the quantity in bold, and the name with its note, which is muted. The first column stays empty without a quantity, so the names are in one line. The "·" between the two is only for a screen reader.
 
 **Step**, in an `<ol role="list">`. The number is in `--font-hand` 700, `--size-number` and the pen colour, on a line of the card.
+
+### The read mode (`src/styles/recette.css`)
+
+The page of a recipe with nothing but the recipe, for the kitchen iPad. It is a state of the same page, with the class `reading` on `<html>`, which `src/scripts/recipe-view.ts` sets. Each rule starts with `html.reading`, so that it wins over the rules on `:root`.
+
+- **"Mode lecture"**, `.primary.open-reading`: a primary button with the icon `book`, at the right end of the page top. Disabled until its script runs. A recipe with no ingredients and no steps has none. On a phone that is too narrow, it goes under the way back.
+- The card fills the window: no tablecloth, no shadow, no page top, and nothing of the normal title.
+- **Bar**, `.reading-bar`: it sticks to the top, over the red line, and sets `--edge-top`. It has the name of the recipe in `--font-hand` and `--size-section`, on one line that ends with "…", then ×2, then "Quitter" (`.quit`): a button with the icon `cross`, muted, with no visible border.
+- **Two columns** from 1000 px, when the recipe has ingredients and steps. The ingredients are 25rem wide and stay in view. The titles of the parts are only for a screen reader.
+- **One column** below 1000 px, or with one part only. The titles show only when the recipe has both parts.
+- A part is 60rem wide at most, so that a line is not too long to read.
+- The steps have `--size-read`, and their numbers `--size-number-read`. The ingredients keep `--size-recipe`.
+
+An ingredient and a step are buttons there (`role="button"`, `aria-pressed`), as wide and as high as their row, 44 px at least. They have the states hover, pressed and focus of a button. In the normal view they are only text, and show none of this:
+
+| State | Look |
+| --- | --- |
+| A crossed-out ingredient | A line through it, muted, and the quantity is not bold |
+| A highlighted step | It stays as it is, and the text of the other steps is muted |
+
+In the read mode, the bar takes the safe area at the top. The bar and the two parts take the left and the right, each for its own content, and the end of the parts takes the bottom.
 
 ### Components of the owner (`owner.css`)
 
@@ -219,7 +241,7 @@ The top of a page, before `<main>`. It takes the safe area at the top, and has n
 
 Each side of the safe areas has one element that takes it:
 
-| Side | With a page top | Without it |
+| Side (the read mode has its own) | With a page top | Without it |
 | --- | --- | --- |
 | Top | `.page-top` | `main` |
 | Left and right | `.page-top`, `main`, and `nav` when it is at the bottom, each for its own content | `main` |

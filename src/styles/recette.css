@@ -172,3 +172,222 @@
     padding-block-start: var(--space-2);
   }
 }
+
+/* ---- "Mode lecture" ---- */
+
+.open-reading {
+  white-space: nowrap;
+}
+
+/* On a very narrow phone, the way back and the button are on two lines. */
+@media (max-width: 699.98px) {
+  .page-top {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+}
+
+/* ---- The read mode ---- */
+
+/* The same page with the class `reading` on <html>, which recipe-view.ts sets:
+   the card fills the window. `html.reading` and not `.reading`, so that it
+   wins over each rule on `:root`. */
+.reading-bar {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  height: var(--edge-top);
+  padding-top: var(--safe-top);
+  padding-right: max(var(--card-side), var(--safe-right));
+  padding-left: max(var(--card-side), var(--safe-left));
+  border-bottom: 2px solid var(--color-rule);
+  background: var(--color-card);
+}
+
+/* One line, which ends with "…". A screen reader has the full name. */
+.recipe .reading-bar h1 {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--size-section);
+  line-height: 1.6;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-bar button {
+  flex: none;
+}
+
+.quit {
+  padding-inline: var(--space-2);
+  border-color: transparent;
+  color: var(--color-muted);
+}
+
+html.reading {
+  --edge-top: calc(var(--target) + var(--space-4) + var(--safe-top));
+  --edge-bottom: 0px;
+  background: var(--color-card);
+}
+
+html.reading .page-top,
+html.reading .card > h1,
+html.reading .heading .double {
+  display: none;
+}
+
+/* The sides belong to the bar and to the two parts, each for its content. */
+html.reading main.recipe {
+  max-width: none;
+  padding: 0;
+}
+
+html.reading .recipe .card {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+html.reading .recipe .parts {
+  max-width: none;
+}
+
+html.reading .recipe section {
+  box-sizing: border-box;
+  max-width: 60rem;
+  margin: 0;
+  padding-top: var(--space-3);
+  padding-right: max(var(--card-side), var(--safe-right));
+  padding-left: max(var(--card-side), var(--safe-left));
+}
+
+html.reading .recipe section:last-child {
+  padding-bottom: max(var(--space-5), var(--safe-bottom));
+}
+
+/* With only one part, its title is for a screen reader. */
+html.reading .parts:not(.both) .heading,
+html.reading .parts:not(.both) .steps h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The full row is the target. */
+html.reading .line,
+html.reading .step {
+  box-sizing: border-box;
+  min-height: var(--target);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  /* Two fast taps are two taps, not a zoom. */
+  touch-action: manipulation;
+}
+
+html.reading .line {
+  align-self: stretch;
+  align-content: center;
+}
+
+html.reading .line[aria-pressed="true"] {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+
+html.reading .line[aria-pressed="true"] .quantity {
+  font-weight: 400;
+}
+
+html.reading .recipe ol {
+  font-size: var(--size-read);
+  line-height: 1.42;
+}
+
+/* The text goes over the two columns, with the number on it. */
+html.reading .recipe ol li {
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  padding-block: 0;
+}
+
+html.reading .recipe ol li::before {
+  z-index: 1;
+  grid-area: 1 / 1;
+  font-size: var(--size-number-read);
+  pointer-events: none;
+}
+
+html.reading .step {
+  grid-area: 1 / 1 / 2 / 3;
+  padding-block: var(--space-3);
+  padding-inline-start: calc(2.5rem + var(--space-3));
+}
+
+html.reading .highlighted .step[aria-pressed="false"] {
+  color: var(--color-muted);
+}
+
+@media (hover: hover) {
+  html.reading .line:hover,
+  html.reading .step:hover {
+    background-color: var(--color-hover);
+  }
+}
+
+html.reading .line:active,
+html.reading .step:active {
+  background-color: var(--color-pressed);
+}
+
+@media (min-width: 700px) {
+  html.reading .recipe ol li {
+    grid-template-columns: 3.25rem minmax(0, 1fr);
+  }
+
+  html.reading .step {
+    padding-inline-start: calc(3.25rem + var(--space-3));
+  }
+}
+
+@media (min-width: 1000px) {
+  html.reading .recipe .both {
+    grid-template-columns: 25rem minmax(0, 1fr);
+    column-gap: 0;
+  }
+
+  /* In view while the steps scroll, down to the edge of the window. */
+  html.reading .recipe .both .ingredients {
+    max-height: calc(100vh - var(--edge-top));
+    padding-right: var(--space-5);
+    padding-bottom: max(var(--space-5), var(--safe-bottom));
+  }
+
+  html.reading .recipe .both .steps {
+    padding-left: var(--space-5);
+  }
+
+  html.reading .both .heading,
+  html.reading .both .steps h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
