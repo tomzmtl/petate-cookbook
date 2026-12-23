@@ -159,13 +159,15 @@ export default function RecipeEditor(props: EditorProps) {
             </ul>
           </DragList>
           {form.errors.lines && (
-            <p className="error" role="alert">
+            <p className="error" role="alert" id="lines-error">
               {form.errors.lines}
             </p>
           )}
           <button
             type="button"
             id="add-row"
+            // It gets the focus at a refused save, as a field with an error.
+            aria-describedby={form.errors.lines ? "lines-error" : undefined}
             onClick={() => edit((f) => addRow(f))}
           >
             Ajouter un ingrédient
@@ -195,11 +197,16 @@ export default function RecipeEditor(props: EditorProps) {
             </ol>
           </DragList>
           {form.errors.steps && (
-            <p className="error" role="alert">
+            <p className="error" role="alert" id="steps-error">
               {form.errors.steps}
             </p>
           )}
-          <button type="button" id="add-step" onClick={() => edit(addStep)}>
+          <button
+            type="button"
+            id="add-step"
+            aria-describedby={form.errors.steps ? "steps-error" : undefined}
+            onClick={() => edit(addStep)}
+          >
             Ajouter une étape
           </button>
         </section>

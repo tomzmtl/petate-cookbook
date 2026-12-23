@@ -599,7 +599,10 @@ export function checkOnLeave(form: Form, key: string, field?: string): Form {
   };
 }
 
-/** After a refused save: the first field with an error gets the focus. */
+/**
+ * After a refused save: the first field with an error gets the focus. A list
+ * that is too long has no field: the button below its message gets it.
+ */
 export function focusFirstError(form: Form): Form {
   const ids = [
     form.errors.name && "recipe-name",
@@ -607,7 +610,9 @@ export function focusFirstError(form: Form): Form {
     ...form.rows.flatMap(({ key, errors }) =>
       ROW_FIELDS.map((field) => errors[field] && fieldId(key, field)),
     ),
+    form.errors.lines && "add-row",
     ...form.steps.map(({ key, error }) => error && fieldId(key, "step")),
+    form.errors.steps && "add-step",
   ];
   const id = ids.find(Boolean);
   return id ? { ...form, focus: { id } } : form;

@@ -92,6 +92,12 @@ html {
   color: var(--muted);
 }
 
+/* With the message above it, when the browser scrolls to the button. */
+.recipe-editor #add-row,
+.recipe-editor #add-step {
+  scroll-margin-top: 4rem;
+}
+
 .recipe-editor .remove {
   width: 2.75rem;
   padding: 0;

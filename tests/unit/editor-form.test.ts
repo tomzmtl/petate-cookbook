@@ -1148,6 +1148,24 @@ describe("focusFirstError", () => {
     expect(focusOf(bad)).toBe(`${keyOf(state)}-quantity`);
   });
 
+  it("goes to the button below a message about the number of rows", () => {
+    const lines = Array.from({ length: 101 }, () => line({ label: "Ail" }));
+    const steps = Array.from({ length: 101 }, () => "Cuire.");
+    expect(focusOf(form({ steps }))).toBe("add-step");
+    expect(focusOf(form({ lines, steps }))).toBe("add-row");
+  });
+
+  it("goes to such a button in the order of the page", () => {
+    const lines = Array.from({ length: 101 }, () => line({ label: "Ail" }));
+    const badStep = ["x".repeat(2001)];
+    // A field before the message.
+    expect(focusOf(form({ name: "", lines }))).toBe("recipe-name");
+    const badRow = form({ lines: [...lines, line({ note: "x" })] });
+    expect(focusOf(badRow)).toBe(`${keyOf(badRow, 101)}-item`);
+    // A field after it.
+    expect(focusOf(form({ lines, steps: badStep }))).toBe("add-row");
+  });
+
   it("changes nothing if no field has an error", () => {
     const state = form();
     expect(focusFirstError(state)).toBe(state);
