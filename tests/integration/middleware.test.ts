@@ -41,6 +41,8 @@ const PRIVATE_API: [method: string, path: string][] = [
   ["POST", "/api/liste/deplacer"],
   ["POST", "/api/liste/produits"],
   ["POST", "/api/liste/vider"],
+  ["POST", "/api/produits"],
+  ["POST", "/api/produits/abc/variantes"],
   ["POST", "/api/recettes/abc"],
   ["POST", "/api/recettes/abc/supprimer"],
 ];
