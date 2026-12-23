@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  choiceKey,
   exactProduct,
+  indexOfChoice,
   itemChoices,
   searchable,
   withoutProduct,
@@ -75,6 +77,36 @@ describe("itemChoices", () => {
     expect(choices.filter(({ kind }) => kind === "product")).toHaveLength(10);
     expect(choices.filter(({ kind }) => kind === "variant")).toHaveLength(10);
     expect(choices.at(-1)).toEqual({ kind: "create", name: "riz" });
+  });
+});
+
+describe("the selected choice", () => {
+  const choices = (from: CatalogProduct[], query = "olive") =>
+    itemChoices(query, searchable(from));
+  const before = choices(catalog);
+
+  it("is found by its key, and nothing is selected at first", () => {
+    before.forEach((choice, index) =>
+      expect(indexOfChoice(before, choiceKey(choice))).toBe(index),
+    );
+    expect(indexOfChoice(before, null)).toBeNull();
+  });
+
+  it("stays the same item when another product comes before it", () => {
+    const after = choices(withProduct(catalog, product("Ail en olive")));
+
+    for (const choice of before) {
+      const index = indexOfChoice(after, choiceKey(choice));
+      expect(after[index!]).toEqual(choice);
+    }
+  });
+
+  it("goes away with its item", () => {
+    const [, , vertes] = before;
+    const noVariant = choices(withoutVariant(catalog, "id-Olives-vertes"));
+    expect(indexOfChoice(noVariant, choiceKey(vertes))).toBeNull();
+    const noProduct = choices(withoutProduct(catalog, olives.id));
+    expect(indexOfChoice(noProduct, choiceKey(vertes))).toBeNull();
   });
 });
 

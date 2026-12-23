@@ -13,6 +13,8 @@ import {
   settleRow,
 } from "../../lib/recipes/editor-form";
 import {
+  choiceKey,
+  indexOfChoice,
   type ItemChoice,
   itemChoices,
   type SearchItem,
@@ -36,11 +38,15 @@ export default function ItemField(props: Props) {
   const id = fieldId(key, "item");
   const readOnly = row.creating === "product";
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState<number | null>(null);
+  // The key of the selected choice, not its place: the list can change.
+  const [activeKey, setActiveKey] = useState<string | null>(null);
 
   const choices = open && !readOnly ? itemChoices(text, items) : [];
   const expanded = choices.length > 0;
+  const active = indexOfChoice(choices, activeKey);
   const selected = active === null ? undefined : choices[active];
+  // Gone for good: an item that comes back is not selected again.
+  if (activeKey !== null && active === null) setActiveKey(null);
   const choiceId = (index: number) => `${id}-choice-${index}`;
   const selectedId = selected && choiceId(active!);
 
@@ -51,8 +57,10 @@ export default function ItemField(props: Props) {
 
   function show(visible: boolean) {
     setOpen(visible);
-    setActive(null);
+    setActiveKey(null);
   }
+
+  const select = (index: number) => setActiveKey(choiceKey(choices[index]));
 
   function pick(choice: ItemChoice) {
     // A variant of this row is being created: the list stays for a second try.
@@ -72,9 +80,9 @@ export default function ItemField(props: Props) {
         if (!expanded) return show(true);
         const last = choices.length - 1;
         if (event.key === "ArrowDown") {
-          setActive(!selected || active === last ? 0 : active! + 1);
+          select(!selected || active === last ? 0 : active! + 1);
         } else {
-          setActive(!selected || active === 0 ? last : active! - 1);
+          select(!selected || active === 0 ? last : active! - 1);
         }
         return;
       }
@@ -134,7 +142,7 @@ export default function ItemField(props: Props) {
         >
           {choices.map((choice, index) => (
             <div
-              key={keyOf(choice)}
+              key={choiceKey(choice)}
               id={choiceId(index)}
               className={`choice ${choice.kind}`}
               role="option"
@@ -153,11 +161,6 @@ export default function ItemField(props: Props) {
       )}
     </div>
   );
-}
-
-function keyOf(choice: ItemChoice): string {
-  if (choice.kind === "create") return "create";
-  return choice.kind === "variant" ? choice.variant.id : choice.product.id;
 }
 
 function textOf(choice: ItemChoice): string {

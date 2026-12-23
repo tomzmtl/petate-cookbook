@@ -56,6 +56,25 @@ export function itemChoices(query: string, items: SearchItem[]): ItemChoice[] {
   return choices;
 }
 
+/** Names a choice, also after the catalog changed. */
+export function choiceKey(choice: ItemChoice): string {
+  if (choice.kind === "create") return "create";
+  return choice.kind === "variant" ? choice.variant.id : choice.product.id;
+}
+
+/**
+ * The place of the choice that the owner selected, or null. A creation in
+ * another row, or a deletion, moves the choices: Enter must still take the same
+ * item, or none if it is gone.
+ */
+export function indexOfChoice(
+  choices: ItemChoice[],
+  selected: string | null,
+): number | null {
+  const index = choices.findIndex((choice) => choiceKey(choice) === selected);
+  return index === -1 ? null : index;
+}
+
 /**
  * The product that a text names with no choice of the owner: the one with the
  * same spelling first; if there is none, the only one that a new product with
