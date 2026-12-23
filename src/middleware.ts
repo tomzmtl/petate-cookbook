@@ -12,6 +12,9 @@ export const onRequest = defineMiddleware((context, next) =>
       env.OWNER_PASSWORD_HASH ?? "",
     ),
     Date.now(),
-    next,
+    (signedIn) => {
+      context.locals.signedIn = signedIn;
+      return next();
+    },
   ),
 );

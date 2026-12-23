@@ -1,15 +1,20 @@
 // Routes are private by default. Only this allowlist is public, so a route
 // nobody remembered to classify stays private.
 
-export type RouteKind = "public" | "private-page" | "private-api";
+import { isSlug } from "../../recipes/slug";
 
-const PUBLIC_PATHS = new Set([
-  "/",
-  "/connexion",
-  "/favicon.svg",
-  "/favicon.ico",
-]);
-const PUBLIC_PREFIXES = ["/recettes/", "/_astro/"];
+/**
+ * - "public-page": everybody can read it (GET and HEAD only), and it knows
+ *   whether the owner is signed in.
+ * - "public": everybody can use it, with any method, and the session is not
+ *   checked.
+ */
+export type RouteKind =
+  "public-page" | "public" | "private-page" | "private-api";
+
+const PUBLIC_PATHS = new Set(["/connexion", "/favicon.svg", "/favicon.ico"]);
+const PUBLIC_PREFIX = "/_astro/";
+const RECIPE_PREFIX = "/recettes/";
 const DEFAULT_NEXT = "/liste";
 
 export function classifyRoute(pathname: string): RouteKind {
@@ -18,11 +23,17 @@ export function classifyRoute(pathname: string): RouteKind {
       ? pathname.slice(0, -1)
       : pathname;
   if (path === "/api" || path.startsWith("/api/")) return "private-api";
-  if (PUBLIC_PATHS.has(path)) return "public";
-  // On `path`, not `pathname`: "/recettes/" must be classified like "/recettes".
-  if (PUBLIC_PREFIXES.some((prefix) => path.startsWith(prefix))) {
-    return "public";
+  if (path === "/") return "public-page";
+  // Only the exact address of a recipe: all else under /recettes is private.
+  if (
+    path.startsWith(RECIPE_PREFIX) &&
+    isSlug(path.slice(RECIPE_PREFIX.length))
+  ) {
+    return "public-page";
   }
+  if (PUBLIC_PATHS.has(path)) return "public";
+  // On `path`, not `pathname`: "/_astro/" must be classified like "/_astro".
+  if (path.startsWith(PUBLIC_PREFIX)) return "public";
   return "private-page";
 }
 

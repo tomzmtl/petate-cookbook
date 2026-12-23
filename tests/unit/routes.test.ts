@@ -8,10 +8,16 @@ import {
 describe("classifyRoute", () => {
   it.each([
     "/",
-    "/connexion",
-    "/connexion/",
     "/recettes/tarte-aux-pommes",
     "/recettes/tarte-aux-pommes/",
+    `/recettes/${"a".repeat(80)}`,
+  ])("treats %s as a public page", (path) => {
+    expect(classifyRoute(path)).toBe("public-page");
+  });
+
+  it.each([
+    "/connexion",
+    "/connexion/",
     "/_astro/client.2n-DNJQV.js",
     "/favicon.svg",
     "/favicon.ico",
@@ -25,10 +31,27 @@ describe("classifyRoute", () => {
     "/deconnexion",
     "/recettes",
     "/recettes/",
+    "/recettes/a/b",
+    "/recettes/Tarte",
+    "/recettes/tarte--x",
+    "/recettes/tarte//",
+    "/recettes/t%61rte",
+    `/recettes/${"a".repeat(81)}`,
     "/_astro",
     "/_astro/",
     "/Connexion",
   ])("treats %s as a private page", (path) => {
+    expect(classifyRoute(path)).toBe("private-page");
+  });
+
+  // Astro's own routes. No module uses them, so they stay private on purpose.
+  it.each([
+    "/_image",
+    "/_server-islands",
+    "/_server-islands/x",
+    "/_actions",
+    "/_actions/x",
+  ])("keeps Astro's route %s private", (path) => {
     expect(classifyRoute(path)).toBe("private-page");
   });
 
@@ -87,7 +110,7 @@ describe("safeNextPath", () => {
 // page fails this test until someone decides, on purpose, whether it's public.
 describe("every page in src/pages", () => {
   const EXPECTED: Record<string, RouteKind> = {
-    "/": "public",
+    "/": "public-page",
     "/connexion": "public",
     "/deconnexion": "private-page",
     "/inventaire": "private-page",
