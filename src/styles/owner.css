@@ -88,7 +88,8 @@
   position: absolute;
   top: 0;
   right: 0;
-  background-color: transparent;
+  /* It is over the end of the field, whose border must stay in view. */
+  background-clip: padding-box;
   color: var(--color-muted);
 }
 

@@ -1,29 +1,20 @@
 /* The shopping list (/liste), used on the phone: large tap targets, and
-   nothing wider than the screen. Plain CSS, as everywhere else. */
+   nothing wider than the screen. The search field, the check circle, the chip
+   and the drag handle are in owner.css. */
+.liste {
+  max-width: 48rem;
+  margin-inline: auto;
+}
+
 .shopping-list {
-  --line: #e6dfd2;
-  --muted: #6b6358;
   display: grid;
-  gap: var(--space);
+  /* Not `auto`: one long word would make the column wider than the card. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
-.shopping-list .add {
-  display: grid;
-  gap: calc(var(--space) / 2);
-}
-
-.shopping-list .field-row {
-  display: flex;
-  gap: calc(var(--space) / 2);
-}
-
-.shopping-list .field-row input {
-  flex: 1;
-  min-width: 0;
-}
-
-.shopping-list .clear {
-  min-width: 2.75rem;
+.shopping-list .empty {
+  margin: 0;
 }
 
 .shopping-list .results,
@@ -33,53 +24,84 @@
   padding: 0;
 }
 
-.shopping-list .results li {
+/* ---- The search ---- */
+
+.shopping-list .add {
   display: grid;
-  gap: calc(var(--space) / 4);
-  padding-block: calc(var(--space) / 4);
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
 }
 
-.shopping-list .product {
-  text-align: start;
-  background: none;
-  border: none;
-  font-weight: 600;
+.shopping-list .results li {
+  padding-block: var(--space-1);
+  border-bottom: 1px solid var(--color-line);
 }
 
 .shopping-list .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: calc(var(--space) / 2);
+  gap: var(--space-2);
+  padding-block: var(--space-1) var(--space-2);
 }
 
-.shopping-list .chip {
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: #fff;
+.shopping-list .create {
+  justify-self: start;
+  max-width: 100%;
+  text-align: start;
 }
 
-.shopping-list .results button:disabled {
-  color: var(--muted);
+/* ---- The articles ---- */
+
+/* The full row is the target of the tap: the button has no edge of its own.
+   The same for a product in the results. */
+.shopping-list .entry,
+.shopping-list .product {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  text-align: start;
+}
+
+.shopping-list .entry {
+  flex: 1;
+  padding: var(--space-2);
+  line-height: 1.3;
+}
+
+.shopping-list .product {
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  font-weight: 700;
+}
+
+/* A neighbour would cover a ring around the row. */
+.shopping-list .entry:focus-visible,
+.shopping-list .product:focus-visible,
+.shopping-list .handle:focus-visible {
+  outline-offset: -3px;
 }
 
 .shopping-list .entries li {
-  display: flex;
   align-items: stretch;
-  border-bottom: 1px solid var(--line);
+  gap: 0;
+  /* The row that you drag goes over the others. */
+  background: var(--color-card);
   /* A drag with the focus in the search field could select the text. */
   -webkit-user-select: none;
   user-select: none;
 }
 
-/* The whole row is the tap target. */
-.shopping-list .entry {
-  flex: 1;
+.shopping-list .entries li.dragging {
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--shadow-drag);
+}
+
+.shopping-list .entry .text {
   min-width: 0;
-  text-align: start;
-  background: none;
-  border: none;
-  color: inherit;
 }
 
 .shopping-list .entry .name,
@@ -88,18 +110,30 @@
 }
 
 .shopping-list .entry .recipes {
-  font-size: 0.875rem;
-  color: var(--muted);
+  font-size: var(--size-small);
+  color: var(--color-muted);
+}
+
+/* ---- The cart ---- */
+
+.shopping-list .cart {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
 }
 
 .shopping-list .cart h2 {
-  font-size: 1rem;
   margin: 0;
-  color: var(--muted);
+}
+
+.shopping-list .cart .entries {
+  justify-self: stretch;
 }
 
 .shopping-list .cart .entry {
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 /* Only the name: the recipes stay easy to read. */
@@ -107,59 +141,13 @@
   text-decoration: line-through;
 }
 
-.shopping-list .create {
-  justify-self: start;
-  max-width: 100%;
-}
-
-.shopping-list .cart {
-  display: grid;
-  gap: calc(var(--space) / 2);
-  justify-items: start;
-}
-
-.shopping-list .cart .entries {
-  justify-self: stretch;
-}
-
 .shopping-list .confirm {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: calc(var(--space) / 2);
+  gap: var(--space-3);
 }
 
 .shopping-list .confirm p {
   flex-basis: 100%;
   margin: 0;
-}
-
-/* The drag handle: the only place a drag starts. No touch-action, so the
-   browser leaves the finger to the drag instead of scrolling. The glyph is
-   drawn here, so the row's text is only the item's name. */
-.shopping-list .handle {
-  flex: none;
-  width: 2.75rem;
-  min-height: 2.75rem;
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--muted);
-  cursor: grab;
-  touch-action: none;
-}
-
-.shopping-list .handle::before {
-  content: "≡";
-  font-size: 1.4rem;
-}
-
-.shopping-list .entries li {
-  background: var(--color-bg);
-}
-
-.shopping-list .entries li.dragging {
-  position: relative;
-  z-index: 1;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
 }

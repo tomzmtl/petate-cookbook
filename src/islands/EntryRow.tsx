@@ -5,8 +5,10 @@
 // want the item (spec/SPEC-recipes.md), as a part of the same button.
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { check, grip } from "../lib/icons";
 import { itemName } from "../lib/list/name";
 import type { ListEntry } from "../lib/list/types";
+import Icon from "./Icon";
 
 interface Props {
   entry: ListEntry;
@@ -16,7 +18,7 @@ interface Props {
 /** A row of the cart: tap only. */
 export default function EntryRow({ entry, onTap }: Props) {
   return (
-    <li>
+    <li className="row">
       <TapButton entry={entry} onTap={onTap} />
     </li>
   );
@@ -32,12 +34,17 @@ export function SortableEntryRow({ entry, onTap }: Props) {
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: entry.id });
+  } = useSortable({
+    id: entry.id,
+    // As long as --duration. When the device asks for less motion, the rule
+    // of global.css wins over the inline style.
+    transition: { duration: 150, easing: "ease" },
+  });
 
   return (
     <li
       ref={setNodeRef}
-      className={isDragging ? "dragging" : undefined}
+      className={isDragging ? "row dragging" : "row"}
       style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       <TapButton entry={entry} onTap={onTap} />
@@ -48,7 +55,9 @@ export function SortableEntryRow({ entry, onTap }: Props) {
         aria-label={`Déplacer ${label(entry)}`}
         {...attributes}
         {...listeners}
-      />
+      >
+        <Icon shape={grip} />
+      </button>
     </li>
   );
 }
@@ -56,15 +65,24 @@ export function SortableEntryRow({ entry, onTap }: Props) {
 function TapButton({ entry, onTap }: Props) {
   return (
     <button type="button" className="entry" onClick={() => onTap(entry)}>
-      <span className="name">{label(entry)}</span>
-      {entry.recipes.length > 0 && (
-        <>
-          {/* A space, or a screen reader joins the last and first words. */}{" "}
-          <span className="recipes">
-            {entry.recipes.map((recipe) => recipe.name).join(", ")}
-          </span>
-        </>
-      )}
+      {/* A picture only: the name of the list says if it is in the cart. */}
+      <span
+        className={entry.inCart ? "check-circle checked" : "check-circle"}
+        aria-hidden="true"
+      >
+        <Icon shape={check} />
+      </span>
+      <span className="text">
+        <span className="name">{label(entry)}</span>
+        {entry.recipes.length > 0 && (
+          <>
+            {/* A space, or a screen reader joins the last and first words. */}{" "}
+            <span className="recipes">
+              {entry.recipes.map((recipe) => recipe.name).join(", ")}
+            </span>
+          </>
+        )}
+      </span>
     </button>
   );
 }

@@ -16,6 +16,7 @@ The source for how the site looks and behaves. The code reads its values from `s
 | `src/styles/owner.css` | The components that only the owner sees. Only on private pages |
 | `src/styles/mark.css` | The component "Mark" alone. `owner.css` imports it |
 | `src/styles/navigation.css` | The navigation. Only `PageTop.astro` reads it, and writes it inline for the owner |
+| `src/styles/liste.css` | The shopping list. Only on `/liste` |
 | `src/styles/recette.css` | ×2, an ingredient, a step and the read mode. Public |
 | `src/lib/icons.ts`, `src/components/Icon.astro`, `src/islands/Icon.tsx` | The icons |
 
@@ -196,15 +197,19 @@ In the read mode, the bar takes the safe area at the top. The bar and the two pa
 **Search field**, `.search-field`. A container with the magnifying glass and an `<input type="search">`:
 
 - Normal: the "×" is the one of the browser. It works without JavaScript.
-- With our own "×", `.search-field.clearable`: an `.icon-button` in the container clears the field. The one of the browser does not show. There is never more than one "×".
+- With our own "×", `.search-field.clearable`: an `.icon-button` in the container clears the field. The one of the browser does not show. There is never more than one "×". The icon button keeps the border of the field in view, and shows only when the field has a text.
 
 **Check circle**, `.check-circle`. An empty circle, or a filled one with a check mark (`.checked`). It is a picture in the button of a row: `aria-hidden="true"`, and the button says the state.
 
-**Chip**, `.chip`. A variant in the search results: a secondary button with round ends. Disabled when it is already on the list.
+**Article**, `.entry` in `src/styles/liste.css`, in a `.row` of the shopping list. One button for the full row, with no visible border: the check circle, then the name with its recipes under it, small and muted. A tap moves it to the cart or back. In the cart, it is muted and its name has a line through it, but the recipes do not. On the list, a drag handle follows it. The focus ring is inside the row, or the next row covers it.
+
+**Search result**, `.product` in `src/styles/liste.css`, with its variants under it as chips. A bold name that fills the row, with no visible border. When a product or a variant is already on the list, its button is disabled, with the icon `check` for the eyes and "(sur la liste)" for a screen reader. After the results, "Ajouter « … »" is a secondary button with the icon `plus`.
+
+**Chip**, `.button.chip`. A variant in the search results: a secondary button with round ends. Disabled when it is already on the list.
 
 **Mark**, `.mark`. The state of a recipe next to its name: "Brouillon" or "Publiée". It is a text, not a control. Muted, with round ends. On a public page, `<Mark />` (`src/components/Mark.astro`) writes its CSS inline: render it one time, outside the list, and only when the page has a mark.
 
-**Drag handle**, `.handle`. A button with the icon of a grip, 44 px wide, at the end or at the start of a row. A drag starts only there. It has an accessible name, and the keyboard moves the row. The row that you drag has `--shadow-drag`.
+**Drag handle**, `.handle`. A button with the icon of a grip, 44 px wide, at the end or at the start of a row. A drag starts only there. It has an accessible name, and the keyboard moves the row. The row that you drag has `--shadow-drag`. The other rows make place in 150 ms, as `--duration`: dnd-kit writes that time inline, and `global.css` stops it with `prefers-reduced-motion: reduce`.
 
 **Add to list**, `.action`, in `src/styles/add-to-list.css`. An icon button at the end of an ingredient. It has no text to the eye: its accessible name says the state and what a tap does. Four states:
 

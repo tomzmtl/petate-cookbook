@@ -12,7 +12,6 @@ const DOCUMENT = "docs/design-system.md";
 const NOT_YET = [
   "src/pages/inventaire/index.astro",
   "src/pages/inventaire/[id].astro",
-  "src/styles/liste.css",
   "src/styles/editeur.css",
 ];
 

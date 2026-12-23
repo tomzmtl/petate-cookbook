@@ -25,10 +25,12 @@ const props: ShoppingListProps = await listState(env.DB);
     <meta name="apple-mobile-web-app-title" content="Apisserie" />
   </Fragment>
   <PageTop current="liste" exact signedIn />
-  <main>
-    <h1>Liste de courses</h1>
-    <div id="liste-root">
-      <ShoppingList {...props} />
+  <main class="liste">
+    <div class="card">
+      <h1>Liste de courses</h1>
+      <div id="liste-root">
+        <ShoppingList {...props} />
+      </div>
     </div>
     <script
       type="application/json"

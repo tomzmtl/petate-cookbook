@@ -3,6 +3,7 @@
 // "Crème" and "kalamata" finds Olives. A result adds the plain product; one
 // of its chips adds that variant.
 import { useMemo, useRef, useState } from "react";
+import { check, cross, plus, search } from "../lib/icons";
 import { pairKey } from "../lib/list/optimistic";
 import type { CatalogItem, ListEntry } from "../lib/list/types";
 import { cleanName } from "../lib/normalize";
@@ -13,6 +14,7 @@ import {
   queryWords,
   searchKeys,
 } from "../lib/search";
+import Icon from "./Icon";
 
 const MAX_RESULTS = 10;
 
@@ -76,7 +78,8 @@ export default function AddField({ catalog, entries, onAdd, onCreate }: Props) {
   return (
     <div className="add">
       <label htmlFor="add-field">Ajouter un article</label>
-      <div className="field-row">
+      <div className="search-field clearable">
+        <Icon shape={search} />
         <input
           id="add-field"
           ref={field}
@@ -90,11 +93,11 @@ export default function AddField({ catalog, entries, onAdd, onCreate }: Props) {
         {query !== "" && (
           <button
             type="button"
-            className="clear"
+            className="icon-button"
             aria-label="Effacer"
             onClick={clear}
           >
-            ×
+            <Icon shape={cross} />
           </button>
         )}
       </div>
@@ -113,7 +116,7 @@ export default function AddField({ catalog, entries, onAdd, onCreate }: Props) {
                   {item.variants.map((variant) => (
                     <AddButton
                       key={variant.id}
-                      className="chip"
+                      className="button chip"
                       label={variant.name}
                       onList={toBuy.has(pairKey(item.id, variant.id))}
                       onClick={() => add(item.id, variant.id)}
@@ -126,7 +129,8 @@ export default function AddField({ catalog, entries, onAdd, onCreate }: Props) {
         </ul>
       )}
       {canCreate(query, names) && (
-        <button type="button" className="create" onClick={create}>
+        <button type="button" className="button create" onClick={create}>
+          <Icon shape={plus} />
           Ajouter « {cleanName(query)} »
         </button>
       )}
@@ -150,7 +154,7 @@ function AddButton(props: {
       {props.label}
       {props.onList && (
         <>
-          <span aria-hidden="true"> ✓</span>
+          <Icon shape={check} />
           <span className="visually-hidden"> (sur la liste)</span>
         </>
       )}
