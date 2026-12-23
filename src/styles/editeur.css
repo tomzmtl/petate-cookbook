@@ -1,7 +1,7 @@
 /* The recipe editor (/editeur), used on a PC with a mouse and a keyboard. */
 
 /* The browser keeps the field with the focus above the actions, which stay at
-   the bottom of the window. */
+   the bottom of the window. Their height changes: visible.ts sets this again. */
 html {
   scroll-padding-bottom: 6rem;
 }

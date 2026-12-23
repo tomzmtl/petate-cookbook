@@ -9,6 +9,7 @@ import {
   refusalText,
   type Session,
 } from "../../lib/recipes/editor-session";
+import { useFieldsAboveBar } from "./visible";
 
 const DONE: Record<Action, string> = {
   save: "Enregistré",
@@ -29,6 +30,8 @@ export default function EditorActions(props: Props) {
   const { session, dirty, onRun, onDelete, onReload } = props;
   const { saved, notice, refusals } = session;
   const busy = session.busy !== null;
+  const bar = useRef<HTMLDivElement>(null);
+  useFieldsAboveBar(bar);
   const save = useRef<HTMLButtonElement>(null);
   // "Supprimer" asks first, in the page (no window.confirm).
   const [asking, setAsking] = useState(false);
@@ -65,7 +68,7 @@ export default function EditorActions(props: Props) {
   );
 
   return (
-    <div className="actions">
+    <div className="actions" ref={bar}>
       {refusals.map((refusal) => {
         const text = refusalText(refusal);
         if (text === null) return null;
