@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 // There is no CI: `npm run deploy` is the only gate before production. It must
 // run the checks and every test first, then build for real (the e2e run
 // builds with made-up secrets, so the real build has to come after it), then
-// check the static files of that real build, and only then publish.
+// check the files of that real build, and only then publish.
 const scripts: Record<string, string> = JSON.parse(
   readFileSync("package.json", "utf8"),
 ).scripts;
@@ -37,6 +37,14 @@ describe("npm run deploy", () => {
     const check = position("node scripts/check-public-assets.mjs");
     expect(check).toBeGreaterThan(position("astro build"));
     expect(check).toBe(steps.length - 2);
+  });
+
+  it("checks the real build for Safari 15 before publishing", () => {
+    const check = position("node scripts/check-safari15.mjs");
+    expect(check).toBeGreaterThan(position("astro build"));
+    expect(check).toBeLessThan(
+      position("node scripts/check-public-assets.mjs"),
+    );
   });
 
   // The chain runs `npm test`, so narrowing that script (a --project or a

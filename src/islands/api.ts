@@ -28,10 +28,14 @@ export function getJson<T>(path: string): Promise<ApiResult<T>> {
 }
 
 async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
+  // Not AbortSignal.timeout: the kitchen iPad's Safari 15 doesn't have it, and
+  // every call would then fail. The timer covers the body of the answer too.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const response = await fetch(path, {
       ...init,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: controller.signal,
     });
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => undefined);
@@ -40,5 +44,7 @@ async function call<T>(path: string, init: RequestInit): Promise<ApiResult<T>> {
     return { ok: true, data: (await response.json()) as T };
   } catch {
     return { ok: false, status: 0 };
+  } finally {
+    clearTimeout(timer);
   }
 }
