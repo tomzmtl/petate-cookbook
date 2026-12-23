@@ -1,0 +1,10 @@
+---
+// The CSS of `.mark` (docs/design-system.md, "Mark"), for a public page.
+// Render this one time, outside the list, and only when the page has a mark:
+// only the signed-in owner gets drafts. It is inline because the style sheets
+// of the public pages are public, and must have no trace of the mark. This
+// comment stays on the server; an HTML comment would not.
+import mark from "../styles/mark.css?inline";
+---
+
+<style is:inline set:html={mark} />

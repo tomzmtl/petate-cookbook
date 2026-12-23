@@ -28,26 +28,50 @@ if (Astro.request.method === "POST") {
 ---
 
 <Base title="Connexion">
-  <main class="narrow">
-    <h1>Connexion</h1>
-    <form method="post">
-      <label for="password">Mot de passe</label>
-      <input
-        id="password"
-        name="password"
-        type="password"
-        autocomplete="current-password"
-        required
-        autofocus
-        aria-invalid={failed ? "true" : undefined}
-        aria-describedby={failed ? "password-error" : undefined}
-      />
-      {failed && (
-        <p id="password-error" class="error" role="alert">
-          Mot de passe incorrect
-        </p>
-      )}
-      <button type="submit">Se connecter</button>
-    </form>
+  <main>
+    <div class="card stack">
+      <h1>Connexion</h1>
+      <form method="post">
+        <label for="password">Mot de passe</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          required
+          autofocus
+          aria-invalid={failed ? "true" : undefined}
+          aria-describedby={failed ? "password-error" : undefined}
+        />
+        {failed && (
+          <p id="password-error" class="error" role="alert">
+            Mot de passe incorrect
+          </p>
+        )}
+        <button type="submit" class="primary">
+          Se connecter
+        </button>
+      </form>
+    </div>
   </main>
 </Base>
+
+<style>
+  /* The card is in the middle of the window. */
+  main {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-height: 100vh;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 26.25rem;
+  }
+
+  button {
+    margin-top: var(--space-2);
+  }
+</style>

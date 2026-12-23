@@ -138,9 +138,9 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 
 **Card**, `.card`. The base of each page. Its first child is the title, `<h1>`, over the red line, which goes from edge to edge.
 
-**Stack of cards**, `.card.stack`. A second card shows behind the first. Only on `/` and `/connexion`. No parent of the card can have a background, or it hides the second card.
+**Stack of cards**, `.card.stack`. A second card shows behind the first. Only on `/` and `/connexion`, where the small stack is in the middle of the window. No parent of the card can have a background, or it hides the second card.
 
-**Row**, `.row`. Text on a line of the card, 44 px high at least. The parts are next to each other, with `--space-3` between them.
+**Row**, `.row`. Text on a line of the card, 44 px high at least. The parts are next to each other, with `--space-3` between them. A row that opens a page has a link that fills the row up to its mark: the ink colour, and no underline. In the list of recipes, the link is in `--font-hand` 400, `--size-recipe-name`, and the list has two columns from 700 px.
 
 **Link**, `<a>`. Pen colour and underlined. A link that is a target of its own is 44 px high at least.
 
@@ -176,7 +176,7 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 
 **Chip**, `.chip`. A variant in the search results: a secondary button with round ends. Disabled when it is already on the list.
 
-**Mark**, `.mark`. The state of a recipe next to its name: "Brouillon" or "Publiée". It is a text, not a control. Muted, with round ends.
+**Mark**, `.mark`. The state of a recipe next to its name: "Brouillon" or "Publiée". It is a text, not a control. Muted, with round ends. On a public page, `<Mark />` (`src/components/Mark.astro`) writes its CSS inline: render it one time, outside the list, and only when the page has a mark.
 
 **Drag handle**, `.handle`. A button with the icon of a grip, 44 px wide, at the end or at the start of a row. A drag starts only there. It has an accessible name, and the keyboard moves the row. The row that you drag has `--shadow-drag`.
 

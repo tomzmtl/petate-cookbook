@@ -132,6 +132,7 @@ h2 {
 
 .card {
   position: relative;
+  box-sizing: border-box;
   padding: var(--space-4) var(--card-side) var(--space-5);
   border-radius: var(--radius-card);
   background: var(--color-card);
@@ -186,10 +187,6 @@ h2 {
 }
 
 /* ---- Text field ---- */
-
-.narrow {
-  max-width: 24rem;
-}
 
 form {
   display: grid;

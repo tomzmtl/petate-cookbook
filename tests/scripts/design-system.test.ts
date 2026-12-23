@@ -10,7 +10,6 @@ const DOCUMENT = "docs/design-system.md";
 
 /** The files that still have raw values. This list only gets shorter. */
 const NOT_YET = [
-  "src/pages/index.astro",
   "src/pages/inventaire/index.astro",
   "src/pages/inventaire/[id].astro",
   "src/styles/recette.css",
