@@ -1,14 +1,14 @@
 # petate-cookbook
 
-A personal cookbook and shopping list, used from a kitchen iPad and a phone. The interface is in French.
+A personal cookbook and shopping list, used from a kitchen iPad and a phone. Recipes are written on a PC. The interface is in French.
 
 ## Stack
 
 - [Astro](https://astro.build) with the `@astrojs/cloudflare` adapter, served by a Cloudflare Worker
 - Cloudflare D1 (SQLite) for data, with migrations in `migrations/`
 - One owner, one passphrase: PBKDF2 hash, HMAC-signed session cookie, no accounts
-- React for the shopping list, hydrated from a JSON block in the page rather than as an Astro island, so the strict CSP needs no inline script
-- Vitest (inside workerd, plus a Node project for the scripts) and Playwright (WebKit, iPad and iPhone viewports)
+- React for the shopping list and the recipe editor, hydrated from a JSON block in the page rather than as an Astro island, so the strict CSP needs no inline script
+- Vitest (inside workerd, plus a Node project for the scripts) and Playwright (WebKit, iPad, iPhone and desktop viewports)
 
 ## Specs and agent instructions
 
@@ -17,12 +17,13 @@ The specs (`spec/`), the agent instructions (`CLAUDE.md`) and the project's agen
 ## Code map
 
 ```
-src/pages/         Routes: the public recipe pages (/ and /recettes/<slug>), /connexion, /inventaire (catalog), /liste (shopping list) and its JSON API in api/liste/
-src/layouts/       Base.astro: the HTML shell, with a "head" slot for page-specific links
-src/islands/       The shopping list's React UI, hydrated by src/scripts/shopping-list.tsx (never as an Astro island)
+src/pages/         Routes: the public recipe pages (/ and /recettes/<slug>), /connexion, /inventaire (catalog), /liste (shopping list), /editeur (recipe editor), and the JSON APIs: api/liste/, api/recettes/ (save and delete a recipe), api/produits/ (create a product or a variant)
+src/layouts/       Base.astro: the HTML shell, with a "head" slot for page-specific links. Editor.astro: the recipe editor's page, for a new recipe and for a saved one
+src/components/    MouseOnly.astro: the CSS that shows the links to the editor only with a mouse or a trackpad, and only in the owner's pages
+src/islands/       The React UIs, never Astro islands: the shopping list, hydrated by src/scripts/shopping-list.tsx, and the recipe editor (editor/), hydrated by src/scripts/recipe-editor.tsx
 src/scripts/       Browser scripts, served as files from /_astro/ (the CSP forbids inline script)
-src/lib/           Shared by server and browser, no server imports: name normalisation, search, list logic (list/), recipe addresses and "add to list" (recipes/)
-src/lib/server/    Server only: auth (access rules in guard.ts and routes.ts), db, catalog, list (D1 access and API handlers), recipes (D1 access, and how a quantity is shown)
+src/lib/           Shared by server and browser, no server imports: name normalisation, search, list logic (list/), and recipes (recipes/): addresses, "add to list", the rules for a valid recipe (rules.ts), how a quantity is read and shown, the editor's state
+src/lib/server/    Server only: auth (access rules in guard.ts and routes.ts), db, catalog, list (D1 access and API handlers), recipes (D1 access and API handlers)
 src/middleware.ts  Applies guard.ts's access rules and security headers to every request
 src/styles/        Plain CSS
 migrations/        D1 migrations, applied in order: the only source of the schema, locally and in production
@@ -151,7 +152,12 @@ npm run test:e2e    # Playwright against the built Worker
 
 The first e2e run needs the browser: `npx playwright install webkit`. The e2e suite builds the site and serves it with made-up secrets, never the ones in `.dev.vars`, and with its own local D1 in `.wrangler/e2e-state`, recreated and migrated at each run, so tests never write into the real data or the sandbox.
 
-`tests/e2e/import.spec.ts` has a server (port 4323) and a D1 (in `.wrangler/e2e-import/`) of its own, because it reads an imported catalog. All other e2e tests share one D1 and one shopping list, so each test uses product names of its own and only looks at its own rows. `tests/e2e/liste-budget.spec.ts` fills the list with 50 entries, so it runs last, in its own Playwright project that depends on the phone tests: running that file alone runs them too, and it's skipped if one of them fails.
+`tests/e2e/import.spec.ts` has a server (port 4323) and a D1 (in `.wrangler/e2e-import/`) of its own, because it reads an imported catalog. All other e2e tests share one D1 and one shopping list, so each test uses product names of its own and only looks at its own rows. `tests/e2e/liste-budget.spec.ts` fills the list with 50 entries, so it runs after the other phone tests, in its own Playwright project that depends on them: running that file alone runs them too, and it's skipped if one of them fails.
+
+The recipe editor has two projects of its own, with a desktop window and a mouse. Each one waits for others, and is skipped if one of them fails:
+
+- `desktop-safari` (`tests/e2e/editeur.spec.ts`) runs after the iPad tests, because it publishes recipes and they read the list of published recipes.
+- `desktop-editor-budget` (`tests/e2e/editeur-budget.spec.ts`) runs after the list's budget, because it needs the large catalog that this one makes, and after `desktop-safari`.
 
 Every page needs a deliberate access decision: a new file in `src/pages` fails `tests/unit/routes.test.ts` until it's added to the table there. Pages are private unless `src/lib/server/auth/routes.ts` makes them public. The two public pages, `/` and `/recettes/<slug>`, are for reading only: any method other than GET and HEAD gets a 405 (or a 403 first, if its `Origin` is wrong). Every other address under `/recettes` is private.
 

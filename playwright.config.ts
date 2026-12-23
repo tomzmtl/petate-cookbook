@@ -12,6 +12,11 @@ const LIST_BUDGET = /liste-budget\.spec\.ts$/;
 // "Add to list" on the iPad: starts each test from an empty list, so it runs
 // alone, after every other test that uses the list.
 const RECIPE_LIST = /recettes-ajout\.spec\.ts$/;
+// The recipe editor is made for a PC, so its tests need a PC's window and a
+// mouse, which the iPad project doesn't have.
+const EDITOR = /editeur\.spec\.ts$/;
+const EDITOR_BUDGET = /editeur-budget\.spec\.ts$/;
+const ANY_EDITOR = /editeur.*\.spec\.ts$/;
 // Reads a catalog made by `import:catalog`, on a server and a D1 of its own:
 // the imported list entries would be in the way of the other list tests.
 const IMPORT = /import\.spec\.ts$/;
@@ -31,7 +36,7 @@ export default defineConfig({
   projects: [
     {
       name: "ipad-webkit",
-      testIgnore: [PHONE, IMPORT, RECIPE_LIST],
+      testIgnore: [PHONE, IMPORT, RECIPE_LIST, ANY_EDITOR],
       use: { ...devices["iPad (gen 6) landscape"] },
     },
     {
@@ -52,6 +57,22 @@ export default defineConfig({
       testMatch: RECIPE_LIST,
       dependencies: ["iphone-list-budget"],
       use: { ...devices["iPad (gen 6) landscape"] },
+    },
+    {
+      // Publishes recipes, and the iPad tests read the list of the published
+      // ones, so it runs after them.
+      name: "desktop-safari",
+      testMatch: EDITOR,
+      dependencies: ["ipad-webkit"],
+      use: { ...devices["Desktop Safari"] },
+    },
+    {
+      // Needs the large catalog that the list's budget leaves. The editor's
+      // other tests run before it, so they aren't measured with it.
+      name: "desktop-editor-budget",
+      testMatch: EDITOR_BUDGET,
+      dependencies: ["iphone-list-budget", "desktop-safari"],
+      use: { ...devices["Desktop Safari"] },
     },
     {
       name: "iphone-import",
