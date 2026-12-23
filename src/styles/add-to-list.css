@@ -1,6 +1,7 @@
 /* "Add to list" on a recipe (docs/design-system.md). Only the page of a recipe
    reads this file, and writes it inline for the signed-in owner: the public
    page has no trace of it. */
+@import "./icon-button.css";
 
 .action {
   position: relative;
@@ -11,11 +12,6 @@
    not wrap in another way after a tap. */
 .action > * {
   touch-action: manipulation;
-}
-
-/* Disabled until the script runs: a border would only flash. */
-.action button:disabled {
-  border-color: transparent;
 }
 
 .action > span {

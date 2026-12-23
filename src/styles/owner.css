@@ -1,5 +1,6 @@
 /* The components of docs/design-system.md that only the owner sees. Only the
    private pages import this file: a public page must have no trace of it. */
+@import "./icon-button.css";
 @import "./mark.css";
 
 /* ---- Danger button ---- */

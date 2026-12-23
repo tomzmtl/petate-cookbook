@@ -25,7 +25,7 @@ src/scripts/       Browser scripts, served as files from /_astro/ (the CSP forbi
 src/lib/           Shared by server and browser, no server imports: name normalisation, search, list logic (list/), and recipes (recipes/): addresses, "add to list", the rules for a valid recipe (rules.ts), how a quantity is read and shown, the state of the read mode (reading.ts), the editor's state
 src/lib/server/    Server only: auth (access rules in guard.ts and routes.ts), db, catalog, list (D1 access and API handlers), recipes (D1 access and API handlers)
 src/middleware.ts  Applies guard.ts's access rules and security headers to every request
-src/styles/        Plain CSS: the design system (tokens.css, the only file with raw colours and sizes; fonts.css; global.css, on every page; owner.css and mark.css, only for the owner; navigation.css and add-to-list.css, written inline for the owner by PageTop.astro and by the page of a recipe), and one file per large page
+src/styles/        Plain CSS: the design system (tokens.css, the only file with raw colours and sizes; fonts.css; global.css, on every page; owner.css, icon-button.css and mark.css, only for the owner; navigation.css and add-to-list.css, written inline for the owner by PageTop.astro and by the page of a recipe), and one file per large page
 src/fonts/         The font files, which the site serves itself, and their licences
 docs/              design-system.md: the source for the look, with each token and each component
 migrations/        D1 migrations, applied in order: the only source of the schema, locally and in production

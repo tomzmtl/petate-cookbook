@@ -1,0 +1,19 @@
+/* The component "Icon button" of docs/design-system.md. Only the owner sees one,
+   so no public style sheet has it: owner.css and add-to-list.css import it. */
+.icon-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  /* Also while it is disabled: before a script runs, a border would show for a
+     moment. */
+  border-color: transparent;
+  color: var(--color-pen);
+}
+
+.icon-button:disabled {
+  color: var(--color-muted);
+}

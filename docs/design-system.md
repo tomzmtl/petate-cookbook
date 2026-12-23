@@ -14,6 +14,7 @@ The source for how the site looks and behaves. The code reads its values from `s
 | `src/styles/fonts.css`, `src/fonts/` | The fonts and their licences |
 | `src/styles/global.css` | The page, and the components that a public page uses. On each page |
 | `src/styles/owner.css` | The components that only the owner sees. Only on private pages |
+| `src/styles/icon-button.css` | The component "Icon button" alone. `owner.css` and `add-to-list.css` import it |
 | `src/styles/mark.css` | The component "Mark" alone. `owner.css` imports it |
 | `src/styles/navigation.css` | The navigation. Only `PageTop.astro` reads it, and writes it inline for the owner |
 | `src/styles/add-to-list.css` | "Add to list" on a recipe. Only the page of a recipe reads it, and writes it inline for the owner |
@@ -152,8 +153,6 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 
 **Primary button**, `.primary`. Pen background. One for each group of actions at most. On a link: `.button.primary`.
 
-**Icon button**, `.icon-button`. 44 × 44 px, no visible border, one icon. It always has an accessible name (`aria-label`).
-
 **Text field**, `<input>`, `<textarea>` and `<select>`. White, muted border, and a visible `<label>`. It fills its container. Exception: the fields in a row of the editor and the field of a variant have a hidden label, because the titles of the columns or the row say what they are. States: normal, focus, disabled, error.
 
 **Message**, `.error`. A text in the danger colour, next to its cause. For a field, `aria-describedby` names it. A message that comes after an action has `role="alert"`.
@@ -195,6 +194,8 @@ In the read mode, the bar takes the safe area at the top. The bar and the two pa
 "Supprimer ce produit" is not a button: it stays a link, in the danger colour.
 
 **Quiet button**, `.quiet`. Text only, muted. For an action that is rare, such as "Se déconnecter".
+
+**Icon button**, `.icon-button`, in `src/styles/icon-button.css`. 44 × 44 px, no visible border, also when it is disabled, and one icon. It always has an accessible name (`aria-label`).
 
 **Search field**, `.search-field`. A container with the magnifying glass and an `<input type="search">`:
 
@@ -318,7 +319,7 @@ Each side of the safe areas has one element that takes it:
 `/` and `/recettes/<slug>` are public. Their HTML, style sheets and scripts have no trace of what only the owner sees: no class name, no comment, no address.
 
 - `global.css` and `tokens.css` are on these pages, so they name nothing of the owner.
-- Astro puts the CSS of an imported component or style sheet in the public page, also when the component is not rendered. So a public page never imports `owner.css` or `mark.css` directly.
+- Astro puts the CSS of an imported component or style sheet in the public page, also when the component is not rendered. So a public page never imports `owner.css`, `icon-button.css` or `mark.css` directly.
 - What the owner sees there gets its CSS inline: `import css from "./x.css?inline"`, then `<style is:inline set:html={css}>`, rendered only when the reader is signed in.
 
 ## Traps

@@ -110,9 +110,6 @@
 }
 
 .recipe-editor .remove {
-  /* Also while it is disabled: before the script runs, a border would show for
-     a moment. */
-  border-color: transparent;
   color: var(--color-muted);
 }
 
@@ -127,6 +124,11 @@
   background: transparent;
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* The arrow is over the end of the menu (owner.css): a long name stops there. */
+.recipe-editor li .menu > select {
+  padding-inline-end: var(--target);
 }
 
 .recipe-editor li input:read-only {

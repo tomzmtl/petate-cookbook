@@ -11,6 +11,8 @@ export interface Visit {
   used: number[];
   /** The highlighted step, from 0. */
   step: number | null;
+  /** The place on the page in the normal view, for the way back to it. */
+  scroll: number;
 }
 
 /** The number of ingredients and of steps of the recipe. */
@@ -34,7 +36,7 @@ function isPlace(value: unknown, count: number): value is number {
  * wrong ingredient crossed out is worse than none.
  */
 export function readVisit(state: unknown, size: Size): Visit {
-  const { doubled, reading, used, step, lines, steps } = fields(state);
+  const { doubled, reading, used, step, scroll, lines, steps } = fields(state);
   const fits = lines === size.lines && steps === size.steps;
   return {
     doubled: doubled === true,
@@ -44,12 +46,13 @@ export function readVisit(state: unknown, size: Size): Visit {
         ? used.filter((place) => isPlace(place, size.lines))
         : [],
     step: fits && isPlace(step, size.steps) ? step : null,
+    scroll: Number.isFinite(scroll) ? Number(scroll) : 0,
   };
 }
 
-/** What goes in history.state. `scroll` is for the entry of the normal view. */
-export function stateOf(visit: Visit, size: Size, scroll?: number): object {
-  return { ...visit, ...size, scroll };
+/** What goes in history.state. */
+export function stateOf(visit: Visit, size: Size): object {
+  return { ...visit, ...size };
 }
 
 export function tapLine(visit: Visit, index: number): Visit {
@@ -66,13 +69,10 @@ export function tapStep(visit: Visit, index: number): Visit {
   return { ...visit, step: visit.step === index ? null : index };
 }
 
-/** After Back, Forward or "Quitter": only `reading` comes from the entry. */
+/**
+ * After Back, Forward or "Quitter": only `reading` comes from the entry. All the
+ * rest, the place on the page included, can be older there.
+ */
 export function arrive(visit: Visit, state: unknown): Visit {
   return { ...visit, reading: fields(state).reading === true };
-}
-
-/** The place on the page to go back to. */
-export function scrollOf(state: unknown): number {
-  const { scroll } = fields(state);
-  return Number.isFinite(scroll) ? Number(scroll) : 0;
 }

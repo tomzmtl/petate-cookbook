@@ -6,7 +6,6 @@
 import {
   arrive,
   readVisit,
-  scrollOf,
   stateOf,
   tapLine,
   tapStep,
@@ -36,6 +35,11 @@ let visit = readVisit(history.state, size);
 let shownDoubled = false;
 /** "Quitter" went back, and the browser did not arrive yet. */
 let leaving = false;
+
+/** The newest place on the page in the normal view. The read mode keeps it. */
+function keepPlace() {
+  if (!visit.reading) visit = { ...visit, scroll: scrollY };
+}
 
 /** Writes the visit to the page. */
 function render() {
@@ -79,7 +83,7 @@ function press(element: HTMLElement, pressed: boolean) {
 /** A tap: the entry of now keeps it. */
 function change(next: Visit) {
   visit = next;
-  history.replaceState(stateOf(visit, size, scrollOf(history.state)), "");
+  history.replaceState(stateOf(visit, size), "");
   render();
 }
 
@@ -94,8 +98,8 @@ function tap({ target }: Event): boolean {
 }
 
 function open() {
-  // The normal view gets its place on the page, for the way back.
-  history.replaceState(stateOf(visit, size, scrollY), "");
+  keepPlace();
+  history.replaceState(stateOf(visit, size), "");
   visit = { ...visit, reading: true };
   history.pushState(stateOf(visit, size), "");
   render();
@@ -118,11 +122,11 @@ addEventListener("popstate", ({ state }) => {
   leaving = false;
   const before = visit.reading;
   visit = arrive(visit, state);
-  // The entry that the browser arrives at gets the newest taps and ×2.
-  history.replaceState(stateOf(visit, size, scrollOf(state)), "");
+  // The entry that the browser arrives at gets the newest of all the rest.
+  history.replaceState(stateOf(visit, size), "");
   render();
   if (before && !visit.reading) {
-    scrollTo(0, scrollOf(state));
+    scrollTo(0, visit.scroll);
     opener.focus({ preventScroll: true });
   } else if (!before && visit.reading) {
     start();
@@ -139,6 +143,11 @@ addEventListener("keydown", ({ key }) => {
   if (key === "Escape") quit();
 });
 opener.addEventListener("click", open);
+// "Quitter" gives the focus to this button: Enter that is still down must not
+// open the read mode again.
+opener.addEventListener("keydown", (event) => {
+  if (event.repeat && event.key === "Enter") event.preventDefault();
+});
 quitButton.addEventListener("click", quit);
 doubles.forEach((button) =>
   button.addEventListener("click", () =>
@@ -146,6 +155,9 @@ doubles.forEach((button) =>
   ),
 );
 
+// Not at Back or Forward: the browser can have moved the page already then.
+addEventListener("scroll", keepPlace);
+keepPlace();
 render();
 // The server wrote them disabled: they need this script.
 [opener, ...doubles].forEach((button) => (button.disabled = false));

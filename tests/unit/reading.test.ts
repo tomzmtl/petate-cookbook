@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   arrive,
   readVisit,
-  scrollOf,
   stateOf,
   tapLine,
   tapStep,
@@ -10,12 +9,24 @@ import {
 } from "../../src/lib/recipes/reading";
 
 const SIZE = { lines: 5, steps: 3 };
-const NEW: Visit = { doubled: false, reading: false, used: [], step: null };
-const FULL: Visit = { doubled: true, reading: true, used: [0, 4], step: 2 };
+const NEW: Visit = {
+  doubled: false,
+  reading: false,
+  used: [],
+  step: null,
+  scroll: 0,
+};
+const FULL: Visit = {
+  doubled: true,
+  reading: true,
+  used: [0, 4],
+  step: 2,
+  scroll: 312.5,
+};
 
 /** As the browser keeps it: a copy, not the same object. */
-function kept(visit: Visit, scroll?: number): unknown {
-  return structuredClone(stateOf(visit, SIZE, scroll));
+function kept(visit: Visit): unknown {
+  return structuredClone(stateOf(visit, SIZE));
 }
 
 describe("readVisit", () => {
@@ -39,7 +50,6 @@ describe("readVisit", () => {
 
   it("reads back all that stateOf wrote", () => {
     expect(readVisit(kept(FULL), SIZE)).toEqual(FULL);
-    expect(readVisit(kept(FULL, 300), SIZE)).toEqual(FULL);
     expect(readVisit(kept(NEW), SIZE)).toEqual(NEW);
   });
 
@@ -48,12 +58,13 @@ describe("readVisit", () => {
     ["an ingredient less", { lines: 4, steps: 3 }],
     ["a step more", { lines: 5, steps: 4 }],
     ["a step less", { lines: 5, steps: 2 }],
-  ])("with %s, drops all the taps, and keeps ×2 and the mode", (_, size) => {
+  ])("with %s, drops all the taps, and keeps the rest", (_, size) => {
     expect(readVisit(kept(FULL), size)).toEqual({
       doubled: true,
       reading: true,
       used: [],
       step: null,
+      scroll: 312.5,
     });
   });
 
@@ -70,11 +81,20 @@ describe("readVisit", () => {
     }
   });
 
+  it.each([
+    ["no place on the page", undefined],
+    ["a place that is a text", "312"],
+    ["a place that is not a number", NaN],
+  ])("goes back to the top with %s", (_, scroll) => {
+    const state = kept(FULL) as object;
+    expect(readVisit({ ...state, scroll }, SIZE).scroll).toBe(0);
+  });
+
   it("does not break on taps that are not a list, nor on other types", () => {
     const state = kept(FULL) as object;
     expect(
       readVisit({ ...state, used: "04", doubled: "yes", reading: 1 }, SIZE),
-    ).toEqual({ ...NEW, step: 2 });
+    ).toEqual({ ...NEW, step: 2, scroll: 312.5 });
   });
 });
 
@@ -113,29 +133,19 @@ describe("tapStep", () => {
 
 describe("arrive", () => {
   it("does not bring back the older taps and the older ×2 of an entry", () => {
-    const older = kept({ ...NEW, used: [1], step: 0 }, 300);
+    const older = kept({ ...NEW, used: [1], step: 0 });
     expect(arrive(FULL, older)).toEqual({ ...FULL, reading: false });
+  });
+
+  // "Quitter", a scroll in the normal view, Forward, Back.
+  it("goes back to the newest place on the page, not to the one of the entry", () => {
+    const older = kept({ ...NEW, scroll: 300 });
+    expect(arrive({ ...FULL, scroll: 900 }, older).scroll).toBe(900);
   });
 
   it("takes the mode of the entry", () => {
     expect(arrive({ ...FULL, reading: false }, kept(FULL)).reading).toBe(true);
     expect(arrive(FULL, null).reading).toBe(false);
     expect(arrive(FULL, "reading").reading).toBe(false);
-  });
-});
-
-describe("scrollOf", () => {
-  it("gives the place on the page that the entry has", () => {
-    expect(scrollOf(kept(NEW, 312.5))).toBe(312.5);
-  });
-
-  it.each([
-    ["null", null],
-    ["a text", "312"],
-    ["no place", kept(NEW)],
-    ["a place that is a text", { scroll: "312" }],
-    ["a place that is not a number", { scroll: NaN }],
-  ])("is 0 for %s", (_, state) => {
-    expect(scrollOf(state)).toBe(0);
   });
 });
