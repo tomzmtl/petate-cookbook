@@ -2,10 +2,8 @@
 // (spec/SPEC-recipe-editor.md, "Ingredient row" and "Steps"). Shared code: no
 // server imports.
 import { cleanName, nameKey } from "../normalize.ts";
+import { MAX_QUANTITY, MIN_QUANTITY } from "./rules.ts";
 import { MEASURES } from "./units.ts";
-
-const MIN_QUANTITY = 0.01;
-const MAX_QUANTITY = 99999;
 
 const DECIMAL = /^\d+(?:[.,]\d+)?$/;
 const FRACTION = /^(?:(\d+) )?(\d+)\/(\d+)$/;
