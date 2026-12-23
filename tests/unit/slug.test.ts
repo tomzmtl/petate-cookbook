@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isSlug } from "../../src/lib/recipes/slug";
+import {
+  isSlug,
+  MAX_SLUG_LENGTH,
+  slugFromName,
+} from "../../src/lib/recipes/slug";
 
 describe("isSlug", () => {
   it.each([
@@ -25,5 +29,32 @@ describe("isSlug", () => {
     ["a line feed at the end", "tarte\n"],
   ])("refuses %s", (_, text) => {
     expect(isSlug(text)).toBe(false);
+  });
+});
+
+describe("slugFromName", () => {
+  it.each([
+    ["Poulet Masala à la mijoteuse", "poulet-masala-a-la-mijoteuse"],
+    ["Œufs & crème", "oeufs-creme"],
+    ["Pâte d’amande", "pate-d-amande"],
+    ["Pâte d'amande", "pate-d-amande"],
+    ["Tarte aux 4 fruits", "tarte-aux-4-fruits"],
+    ["(Vraie) soupe !", "vraie-soupe"],
+    ["– Pain –", "pain"],
+    ["Sel 🧂 et poivre", "sel-et-poivre"],
+    ["a".repeat(80), "a".repeat(80)],
+    ["é".repeat(81), "e".repeat(80)],
+    // The cut leaves a hyphen at the end, which goes away.
+    [`${"a".repeat(79)} bc`, "a".repeat(79)],
+    // A ligature makes the slug longer than the name.
+    ["œ".repeat(80), "oe".repeat(40)],
+  ])("makes the slug of %j", (name, slug) => {
+    expect(slugFromName(name)).toBe(slug);
+    expect(isSlug(slug)).toBe(true);
+    expect(slug.length).toBeLessThanOrEqual(MAX_SLUG_LENGTH);
+  });
+
+  it.each(["", "   ", "🍳🥚", "!?", "日本"])("gives no slug for %j", (name) => {
+    expect(slugFromName(name)).toBe("");
   });
 });
