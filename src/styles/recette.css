@@ -173,6 +173,16 @@
   }
 }
 
+/* Paper does not scroll: all the ingredients must show, also when the paper is
+   wide enough for two columns. The read mode has a max-height of its own. */
+@media print {
+  .recipe .both .ingredients {
+    position: static;
+    max-height: none !important;
+    overflow: visible;
+  }
+}
+
 /* ---- "Mode lecture" ---- */
 
 .open-reading {

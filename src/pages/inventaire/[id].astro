@@ -458,6 +458,12 @@ function deleteQuestion(name: string, variantCount: number): string {
     min-height: var(--target);
   }
 
+  /* A long name has more than one line: it stays apart from its neighbours. */
+  .recipes a {
+    box-sizing: border-box;
+    padding-block: var(--space-2);
+  }
+
   .delete {
     margin: var(--space-6) 0 0;
   }

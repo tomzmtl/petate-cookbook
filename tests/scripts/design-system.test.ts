@@ -8,12 +8,6 @@ import { describe, expect, it } from "vitest";
 const TOKENS = "src/styles/tokens.css";
 const DOCUMENT = "docs/design-system.md";
 
-/** The files that still have raw values. This list only gets shorter. */
-const NOT_YET: string[] = [];
-
-/** Old names for the pages that are not converted yet: not in the document. */
-const TEMPORARY = ["--space", "--color-text", "--color-bg"];
-
 // ---- The raw values ----
 
 const COLOR_NAMES =
@@ -121,16 +115,8 @@ const files = readdirSync("src", { recursive: true, encoding: "utf8" })
   .filter((path) => /\.(css|astro|tsx)$/.test(path) && path !== TOKENS);
 
 describe("raw colours, font sizes, radii and shadows", () => {
-  it.each(files.filter((path) => !NOT_YET.includes(path)))(
-    "%s has none",
-    (path) => {
-      expect(rawValues(readFileSync(path, "utf8"))).toEqual([]);
-    },
-  );
-
-  // Then take it out of NOT_YET.
-  it.each(NOT_YET)("%s still has some", (path) => {
-    expect(rawValues(readFileSync(path, "utf8"))).not.toEqual([]);
+  it.each(files)("%s has none", (path) => {
+    expect(rawValues(readFileSync(path, "utf8"))).toEqual([]);
   });
 });
 
@@ -152,16 +138,14 @@ describe("docs/design-system.md", () => {
 
   it("names each token", () => {
     const missing = [...readTokens().keys()].filter(
-      (name) => !TEMPORARY.includes(name) && !named().has(name),
+      (name) => !named().has(name),
     );
     expect(missing).toEqual([]);
   });
 
-  it("names no token that does not exist, and no temporary name", () => {
+  it("names no token that does not exist", () => {
     const tokens = readTokens();
-    const unknown = [...named()].filter(
-      (name) => !tokens.has(name) || TEMPORARY.includes(name),
-    );
+    const unknown = [...named()].filter((name) => !tokens.has(name));
     expect(unknown).toEqual([]);
   });
 });

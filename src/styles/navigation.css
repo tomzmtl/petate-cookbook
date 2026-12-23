@@ -122,6 +122,10 @@ html.reading .page-top nav {
 }
 
 @media print {
+  .page-top {
+    border: none;
+  }
+
   .page-top nav {
     display: none;
   }

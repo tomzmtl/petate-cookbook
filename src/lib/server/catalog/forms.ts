@@ -76,9 +76,9 @@ export async function handleInventoryPost(
  * "delete-variant", "variant-up" and "variant-down" (fields `variant-id`,
  * `variant-name`). All go back with the list's search (?q=) kept, so the
  * list looks as it was left. After a move, the address also names the variant,
- * so that the page opens it and the browser brings it in view. A variant that's gone meanwhile (another tab)
- * is ignored: the page just reloads. A deletion that a recipe prevents gives
- * "in-use".
+ * so that the page opens it and the browser brings it in view. A variant
+ * that's gone meanwhile (another tab) is ignored: the page just reloads. A
+ * deletion that a recipe prevents gives "in-use".
  */
 export async function handleProductPost(
   request: Request,

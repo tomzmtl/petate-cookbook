@@ -73,12 +73,6 @@
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
-
-  /* Temporary: the old names, for the pages that do not use the design system
-     yet. Task 12 of the plan removes them. */
-  --space: var(--space-4);
-  --color-text: var(--color-ink);
-  --color-bg: var(--color-card);
 }
 
 @media (min-width: 700px) {

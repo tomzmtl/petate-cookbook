@@ -16,6 +16,7 @@ The source for how the site looks and behaves. The code reads its values from `s
 | `src/styles/owner.css` | The components that only the owner sees. Only on private pages |
 | `src/styles/mark.css` | The component "Mark" alone. `owner.css` imports it |
 | `src/styles/navigation.css` | The navigation. Only `PageTop.astro` reads it, and writes it inline for the owner |
+| `src/styles/add-to-list.css` | "Add to list" on a recipe. Only the page of a recipe reads it, and writes it inline for the owner |
 | `src/styles/liste.css` | The shopping list. Only on `/liste` |
 | `src/styles/editeur.css` | The recipe editor. Only on `/editeur` |
 | `src/styles/recette.css` | ×2, an ingredient, a step and the read mode. Public |
@@ -159,7 +160,7 @@ With `prefers-reduced-motion: reduce`, `--duration` is 0 and `global.css` stops 
 
 **×2**, `.double` in `src/styles/recette.css`. A round button with `aria-pressed`. Filled when it is on. Disabled until its script runs. A recipe has one next to "Ingrédients" and one in the bar of the read mode: they are one state, and only one of them shows.
 
-**Ingredient**, `.line` in `src/styles/recette.css`, in a `.row`. Two columns: the quantity in bold, and the name with its note, which is muted. The first column stays empty without a quantity, so the names are in one line. The "·" between the two is only for a screen reader.
+**Ingredient**, `.line` in `src/styles/recette.css`, in a `.row`. Two columns: the quantity in bold, and the name with its note, which is muted. The first column stays empty without a quantity, so the names are in one line. The "·" between the two is only for a screen reader. In two columns, the ingredients stay in view and scroll by themselves when they are higher than the window. On paper they do not scroll: all of them print.
 
 **Step**, in an `<ol role="list">`. The number is in `--font-hand` 700, `--size-number` and the pen colour, on a line of the card.
 
@@ -290,7 +291,7 @@ The top of a page, before `<main>`. It takes the safe area at the top, and has n
 - From 700 px, and at each width with `top`: the page top is a bar with the card colour that sticks to the top of the window. The navigation is at its left, and the actions of the page are at its right. It sets `--edge-top`.
 - The current place is bold, in the pen colour, and has a line. It has `aria-current="page"` on the place itself, and `aria-current="true"` on a page that belongs to it. The other places are muted.
 - The focus ring is inside the link, or the edge of the window cuts it.
-- It does not show in the read mode, and does not print.
+- It does not show in the read mode. It does not print, and neither does the line of its bar.
 
 Each side of the safe areas has one element that takes it:
 
