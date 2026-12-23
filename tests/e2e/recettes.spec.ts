@@ -8,6 +8,7 @@ import { E2E_PASSPHRASE } from "./test-secrets";
 // them. "Add to list" is in recettes-ajout.spec.ts.
 
 const MARMITE = "/recettes/marmite-fictive";
+const MARMITE_ID = "f1c71f00-0000-4000-8000-000000000301";
 const DRAFT = "/recettes/assiette-fictive";
 /** 30 lines and 20 steps: both columns are higher than the screen. */
 const LONG = "/recettes/recette-de-budget";
@@ -567,5 +568,80 @@ test.describe("l'accès aux recettes", () => {
     // A robots.txt that blocks the pages would hide that header.
     const robots = await request.get("/robots.txt", { maxRedirects: 0 });
     expect(robots.status()).not.toBe(200);
+  });
+});
+
+test.describe("l'éditeur, vu de l'iPad", () => {
+  test("the links to the editor are not visible to the signed-in owner", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    await signIn(context, baseURL!);
+    for (const [path, href, name] of [
+      ["/", "/editeur", "Nouvelle recette"],
+      [MARMITE, `/editeur/${MARMITE_ID}`, "Modifier"],
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole("link", { name: "Liste" })).toBeVisible();
+      // In the page, for a device with a mouse or a trackpad.
+      await expect(page.locator(`a[href="${href}"]`)).toHaveText(name);
+      await expect(page.locator(`a[href="${href}"]`)).toBeHidden();
+      await expect(page.getByRole("link", { name })).toHaveCount(0);
+    }
+    expectNoErrors();
+  });
+
+  test("the public pages have no trace of the editor, in their HTML, styles and scripts", async ({
+    page,
+    request,
+  }) => {
+    for (const path of ["/", MARMITE, DRAFT]) {
+      const files: string[] = [];
+      const add = (one: { url(): string; resourceType(): string }) => {
+        if (/^(script|stylesheet)$/.test(one.resourceType())) {
+          files.push(one.url());
+        }
+      };
+      page.on("request", add);
+      const response = await page.goto(path, { waitUntil: "load" });
+      page.off("request", add);
+      const texts = [await response!.text()];
+      for (const file of files) {
+        texts.push(await (await request.get(file)).text());
+      }
+      for (const text of texts) {
+        expect(text, path).not.toMatch(
+          /[ée]dit(eur|or)|modifier|nouvelle recette|mouse-only|\(hover: ?hover\)|pointer: ?fine/i,
+        );
+      }
+    }
+    expectNoErrors();
+  });
+
+  test("the editor and its API are not for the public", async ({
+    request,
+    baseURL,
+  }) => {
+    for (const path of ["/editeur", `/editeur/${MARMITE_ID}`]) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(302);
+      expect(response.headers()["location"], path).toMatch(
+        /^\/connexion\?next=/,
+      );
+    }
+    for (const path of [
+      `/api/recettes/${MARMITE_ID}`,
+      `/api/recettes/${MARMITE_ID}/supprimer`,
+      "/api/produits",
+      `/api/produits/${MARMITE_ID}/variantes`,
+    ]) {
+      const response = await request.post(path, {
+        headers: { Origin: baseURL! },
+        data: {},
+      });
+      expect(response.status(), path).toBe(401);
+    }
+    expect((await request.get(MARMITE)).status()).toBe(200);
   });
 });
