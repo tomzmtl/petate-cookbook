@@ -388,6 +388,66 @@ describe("applyAnswer: saved", () => {
     expect(kept.form.slug).toBe("autre");
   });
 
+  // While the save runs, the page still knows a public recipe: the slug does
+  // not change with the name until the answer.
+  describe.each<[string, () => Session, Answer, Action, Mode]>([
+    [
+      "Remettre en brouillon",
+      () => open({ draft: false }),
+      ok(11),
+      "unpublish",
+      "normal",
+    ],
+    [
+      "Enregistrer comme nouvelle recette",
+      () => save(open({ draft: false }), refused(404)),
+      ok(11),
+      "save",
+      "as-new",
+    ],
+    [
+      "a conflict with a draft",
+      () => open({ draft: false }),
+      conflict(20, true),
+      "save",
+      "normal",
+    ],
+  ])("a draft again after %s", (_, start, answer, action, mode) => {
+    const during = (change: (form: Form) => Form, from = start()) =>
+      save(from, answer, { action, mode, during: change });
+    const nameNow = (session: Session, name: string) =>
+      editForm(session, (form) => changeName(form, name, isDraft(session)));
+
+    it("follows a name typed during the save, and each later one", () => {
+      const session = during(rename("Soupe verte"));
+
+      expect(session.form.slug).toBe("soupe-verte");
+      // As if the owner typed the name after the answer.
+      const after = nameNow(
+        during((form) => form),
+        "Soupe verte",
+      );
+      expect(session.form).toEqual(after.form);
+      expect(nameNow(session, "Soupe rouge").form.slug).toBe("soupe-rouge");
+    });
+
+    it("keeps an address typed during the save", () => {
+      const session = during((form) =>
+        rename("Soupe verte")(changeSlug(form, "ma-soupe")),
+      );
+      expect(session.form.slug).toBe("ma-soupe");
+      expect(nameNow(session, "Soupe rouge").form.slug).toBe("ma-soupe");
+    });
+
+    it("keeps an address that the sent name does not give", () => {
+      const other = editForm(start(), (form) => changeSlug(form, "velours"));
+      // The new name gives this address, but the owner chose it before.
+      const session = during(rename("Velours"), other);
+      expect(session.form.slug).toBe("velours");
+      expect(nameNow(session, "Soupe rouge").form.slug).toBe("velours");
+    });
+  });
+
   it("does not let an edited slug follow after a plain save", () => {
     const edited = editForm(open(), (form) => changeSlug(form, "soupe"));
     expect(save(edited, ok(11)).form.slugFollows).toBe(false);

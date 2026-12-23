@@ -172,6 +172,17 @@ export function keepPublishedSlug(form: Form, sent: Form): Form {
   return refreshTexts(form, { ...form, slug: sent.slug });
 }
 
+/**
+ * After a save that found or made a draft of a public recipe: the address
+ * follows the name again, if the name of `sent` gives it and the owner did not
+ * change it since. It takes the newest name, as if it was typed after the save.
+ */
+export function followNameAgain(form: Form, sent: Form): Form {
+  const slugFollows =
+    sent.slug === slugFromName(sent.name) && form.slug === sent.slug;
+  return changeName({ ...form, slugFollows }, form.name, true);
+}
+
 /** Of the browser, and of the page. It names the saved recipe. */
 export function pageTitle(saved: { name: string } | null): string {
   return saved ? `Modifier : ${saved.name}` : "Nouvelle recette";

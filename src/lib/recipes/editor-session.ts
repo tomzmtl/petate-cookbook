@@ -4,6 +4,7 @@
 import type { ApiResult } from "../../islands/api";
 import {
   fingerprint,
+  followNameAgain,
   type Form,
   initialForm,
   keepPublishedSlug,
@@ -16,7 +17,6 @@ import {
 } from "./editor-form";
 import { withoutProduct, withoutVariant } from "./item-choices";
 import type { Problem, RecipeInput } from "./rules";
-import { slugFromName } from "./slug";
 import type { CatalogProduct, EditorProps } from "./types";
 
 export type Action = "save" | "publish" | "unpublish";
@@ -263,6 +263,7 @@ function applySuccess(
       refusals: [],
     },
     { version, name, slug, draft },
+    sent,
   );
 }
 
@@ -307,6 +308,7 @@ function applyConflict(session: Session, sent: Sent, body: unknown): Session {
       slug,
       draft,
     },
+    sent.form,
   );
 }
 
@@ -314,11 +316,10 @@ function applyConflict(session: Session, sent: Sent, body: unknown): Session {
 function withState(
   session: Session,
   saved: NonNullable<Session["saved"]>,
+  sent: Form,
 ): Session {
-  const { form } = session;
   if (!saved.draft || isDraft(session)) return { ...session, saved };
-  const slugFollows = form.slug === slugFromName(form.name);
-  return { ...session, saved, form: { ...form, slugFollows } };
+  return { ...session, saved, form: followNameAgain(session.form, sent) };
 }
 
 /** Shows each problem at its field, if the owner did not change it since. */
