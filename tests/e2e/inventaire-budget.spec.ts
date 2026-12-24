@@ -5,7 +5,8 @@ import { signIn } from "./session";
 // Spec criterion 8: with 300 made-up products, /inventaire weighs at most
 // 30 KB of HTML + CSS and 3 KB of JS (gzip), and a product page ships no JS.
 // Also: no sideways scrolling at a 375 px width, and the render time, which
-// is printed for the task report (the production CPU check is manual).
+// is printed for the task report (`npm run cpu:check` measures the CPU time in
+// production).
 // Names start with "Article de test", which no other test searches for.
 const PRODUCTS = 300;
 const KB = 1024;

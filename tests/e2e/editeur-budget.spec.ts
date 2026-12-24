@@ -6,8 +6,8 @@ import { signIn } from "./session";
 // The size budget of the recipe editor (spec/SPEC-recipe-editor.md,
 // "Budgets"), gzip, on the built site: 40 KB of HTML and CSS, and 120 KB of
 // JavaScript, with 300 products and a recipe with 30 ingredients and 20 steps
-// (prepare-db.mjs makes it). The times are printed for the report (the
-// production CPU check is manual).
+// (prepare-db.mjs makes it). The times are printed for the report
+// (`npm run cpu:check` measures the CPU time in production).
 //
 // Runs in its own Playwright project, after the list's budget: the catalog then
 // holds its products already, so this only tops it up to 300.

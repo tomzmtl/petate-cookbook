@@ -24,7 +24,8 @@
     "db:push": "node scripts/db-push.mjs",
     "import:snapshot": "node scripts/import-snapshot.mjs",
     "import:catalog": "node scripts/import-catalog.mjs",
-    "deploy": "npm run check && npm test && npm run test:e2e && astro build && node scripts/check-safari15.mjs && node scripts/check-public-assets.mjs && wrangler deploy",
+    "deploy": "npm run check && npm test && npm run test:e2e && astro build && node scripts/check-safari15.mjs && node scripts/check-public-assets.mjs && wrangler deploy && node scripts/cpu-check.mjs --after-deploy",
+    "cpu:check": "node scripts/cpu-check.mjs",
     "auth:set-password": "node scripts/set-password.mjs"
   },
   "dependencies": {

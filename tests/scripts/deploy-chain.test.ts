@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 // There is no CI: `npm run deploy` is the only gate before production. It must
 // run the checks and every test first, then build for real (the e2e run
 // builds with made-up secrets, so the real build has to come after it), then
-// check the files of that real build, and only then publish.
+// check the files of that real build, and only then publish. The check of the
+// CPU time comes after the publication, because it measures production.
 const scripts: Record<string, string> = JSON.parse(
   readFileSync("package.json", "utf8"),
 ).scripts;
@@ -22,8 +23,13 @@ describe("npm run deploy", () => {
     expect(deploy).not.toMatch(/\|\||;|(?<!&)&(?!&)/);
   });
 
-  it("publishes last", () => {
-    expect(steps.at(-1)).toBe("wrangler deploy");
+  it("publishes, then checks the CPU as the last step", () => {
+    expect(steps.at(-2)).toBe("wrangler deploy");
+    expect(steps.at(-1)).toBe("node scripts/cpu-check.mjs --after-deploy");
+  });
+
+  it("has the same check of the CPU as a command of its own", () => {
+    expect(scripts["cpu:check"]).toBe("node scripts/cpu-check.mjs");
   });
 
   it("runs the checks and every test before the real build", () => {
@@ -36,7 +42,7 @@ describe("npm run deploy", () => {
   it("checks the static files of the real build, right before publishing", () => {
     const check = position("node scripts/check-public-assets.mjs");
     expect(check).toBeGreaterThan(position("astro build"));
-    expect(check).toBe(steps.length - 2);
+    expect(check).toBe(position("wrangler deploy") - 1);
   });
 
   it("checks the real build for Safari 15 before publishing", () => {

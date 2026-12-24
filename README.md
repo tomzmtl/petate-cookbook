@@ -30,7 +30,7 @@ src/fonts/         The font files, which the site serves itself, and their licen
 docs/              design-system.md: the source for the look, with each token and each component
 migrations/        D1 migrations, applied in order: the only source of the schema, locally and in production
 public/            Static files, served before the Worker; each must be listed in scripts/lib/public-assets.mjs
-scripts/           The owner's command-line scripts (dev servers, local migrations, sandbox data, import, push, set-password) and the deploy's checks
+scripts/           The owner's command-line scripts (dev servers, local migrations, sandbox data, import, push, set-password, CPU check) and the deploy's checks
 scripts/lib/       What those scripts share; the import's and the push's rules are pure functions, tested in tests/unit/
 tests/             unit/ and integration/ (Vitest in workerd, real local D1), e2e/ (Playwright, WebKit), scripts/ (Node)
 ```
@@ -193,6 +193,28 @@ npm run deploy
 5. `scripts/check-safari15.mjs`, which stops the deploy if a built file has a media query or JavaScript syntax that Safari 15, on the kitchen iPad, doesn't know. It can't find a missing function, such as `AbortSignal.timeout`. The e2e run does this check on its own build too.
 6. `scripts/check-public-assets.mjs`, which stops the deploy if the build contains a static file that isn't listed in `scripts/lib/public-assets.mjs`. Cloudflare serves static files before the Worker runs, so the sign-in check never applies to them.
 7. `wrangler deploy`
+8. `scripts/cpu-check.mjs --after-deploy`, which measures the CPU time in production (see "The CPU time in production"). The new version is already in production then: a failure here doesn't undo it.
+
+### The CPU time in production
+
+Cloudflare's free plan gives each request 10 ms of CPU time, and stops a Worker that is often above it. This measures the pages and the sign-in in production:
+
+```sh
+npm run cpu:check
+```
+
+It asks for the passphrase, with hidden input, and never saves it. Then it sends about 170 requests of its own, and reads the CPU time of each one from `wrangler tail`. It changes no data. Wrangler must be signed in.
+
+| Result | Meaning |
+| --- | --- |
+| OK | The median is below 7 ms, and no request reached 10 ms |
+| Warning | The median is 7 ms or more, or one request reached 10 ms |
+| Failure | The median is 10 ms or more, or Cloudflare stopped a request because of the limit |
+| Not measured | Figures are missing, or a page gave an unexpected answer. The report says why |
+
+The command ends with an error when a line fails or couldn't be measured. A recipe or a product line that isn't measured because production has none is not an error.
+
+`npm run deploy` runs it as its last step. Press Enter with no passphrase to skip it. It also skips itself when nobody is at a terminal. In both cases it says that the CPU wasn't checked, and the deploy ends normally. Run the command alone after such a deploy, and after a push that adds many products or a long recipe, because more data can make the pages slower.
 
 ### Rollback
 

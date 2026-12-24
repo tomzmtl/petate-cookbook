@@ -5,7 +5,8 @@ import { signIn } from "./session";
 // The size budgets of the public pages (spec/SPEC-recipes.md, "Budgets"),
 // gzip, on the built site: a recipe with 30 lines and 20 steps, and the list
 // with 100 published recipes. prepare-db.mjs makes both. The render times are
-// printed for the report (the production CPU check is manual).
+// printed for the report (`npm run cpu:check` measures the CPU time in
+// production).
 const RECIPE = "/recettes/recette-de-budget";
 const KB = 1024;
 

@@ -6,7 +6,8 @@ import { signIn } from "./session";
 // Spec criteria 8 and 9: with 300 made-up products and 50 entries (10 of
 // them in the cart), /liste weighs at most 40 KB of HTML + CSS and 100 KB of
 // JS (gzip); nothing scrolls sideways at 375 px; the render time is printed
-// for the task report (the production CPU check is manual).
+// for the task report (`npm run cpu:check` measures the CPU time in
+// production).
 //
 // Runs in its own Playwright project, after the other phone tests (one of
 // them empties the shared list). The catalog then already holds the
