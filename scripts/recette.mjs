@@ -267,8 +267,8 @@ async function save(place, path) {
  * later. Each attempt has the same id for the recipe, so the database refuses
  * a second one, with its full batch.
  *
- * Throws when the recipe is not there. `unread` is the error of the read, when
- * nobody can know.
+ * Throws when the recipe is not there. `unread` is the error of a read after a
+ * write, also of the first read of a new attempt: nobody can then know.
  *
  * @param {Place} place
  * @param {RecipeFile} file
@@ -283,7 +283,14 @@ async function write(place, file) {
   let changes = 0;
 
   for (;;) {
-    const { state } = await readDatabase(place);
+    let state;
+    try {
+      ({ state } = await readDatabase(place));
+    } catch (error) {
+      if (!plan) throw error;
+      // The write of the last attempt can have arrived late.
+      return { id, plan, fields: [], unread: error };
+    }
     const start = Date.now();
     /** @type {Error | null} */
     let refused = null;

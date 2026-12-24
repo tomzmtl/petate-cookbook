@@ -962,27 +962,51 @@ describe("save, on a busy database", OPTIONS, () => {
 });
 
 describe("save, when a call fails", OPTIONS, () => {
-  it.each([
-    ["the first read", 1, {}, 0],
-    // The write before it was refused, and is not there.
-    ["a later read", 4, { 2: LOCKED }, 1],
-  ])("writes nothing after %s", async (_, call, earlier, writeCount) => {
+  it("writes nothing when the first read fails", async () => {
     const { fill, rows, planLocal, save, writes } = setUp();
     fill("local");
     const before = rows("local");
-    const error = { ...earlier, [call]: "made-up cause" };
-    planLocal({
-      fail: Object.fromEntries(Object.keys(error).map((n) => [n, "before"])),
-      error,
-    });
+    planLocal({ fail: { 1: "before" }, error: { 1: "made-up cause" } });
 
     const result = await save(EXAMPLE);
 
     expectNotSaved(result);
     expect(result.output).toContain("made-up cause");
-    expect(writes()).toHaveLength(writeCount);
+    expect(writes()).toEqual([]);
     expect(rows("local")).toEqual(before);
   });
+
+  // The recipe is not there after the first write. That write then arrives
+  // late, and nobody can see it.
+  it.each([
+    ["fails", "made-up cause", 1],
+    ["stays busy", LOCKED, 60],
+  ])(
+    "does not know the result when the read of a new attempt %s",
+    async (_, error, count) => {
+      const { fill, rows, planLocal, save, writes } = setUp();
+      fill("local");
+      const calls = Array.from({ length: count }, (_, index) => index + 4);
+      planLocal({
+        late: { 2: 4 },
+        fail: Object.fromEntries(calls.map((call) => [call, "before"])),
+        error: {
+          2: LOCKED,
+          ...Object.fromEntries(calls.map((call) => [call, error])),
+        },
+      });
+
+      const { status, output } = await save(EXAMPLE);
+
+      expect(output).toMatch(/^Not known\n/);
+      expect(output).toContain(`\nPlace: local, ${PLACES.local.where}\n`);
+      expect(output).toContain(error);
+      expect(output).toContain("Run check later. Do not save again before.\n");
+      expect(status).toBe(2);
+      expect(writes()).toHaveLength(1);
+      expectSavedOnce(output, rows("local"));
+    },
+  );
 
   it("does not write again after another error, and shows it safely", async () => {
     const { fill, rows, planLocal, save, writes } = setUp();
