@@ -555,8 +555,18 @@ describe("resolveRecipe", () => {
 
   it("asks for a slug when the name gives none", () => {
     const { slug, ...rest } = example({ name: "🍲" });
-    expectOne(resolveMistakes(rest), "slug");
+    for (const recipe of [rest, { ...rest, slug: "" }]) {
+      expectOne(resolveMistakes(recipe), "slug", "the name gives none");
+    }
     expect(resolve({ ...rest, slug: "ragout" }).recipe.slug).toBe("ragout");
+  });
+
+  it.each(["", " "])("says that the name gives a slug for %j", (slug) => {
+    const { slug: _, ...rest } = example({ name: "Ragoût doré" });
+    const mistakes = resolveMistakes({ ...rest, slug });
+    expectOne(mistakes, "slug", "is empty", "Remove the key", '"ragout-dore"');
+    expect(mistakes[0]).not.toContain("gives none");
+    expect(resolve(rest).recipe.slug).toBe("ragout-dore");
   });
 
   it("accepts empty ingredients and steps", () => {

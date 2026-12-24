@@ -353,7 +353,7 @@ export function resolveRecipe(file, state) {
       const line =
         problem.index === null ? null : file.ingredients[problem.index];
       if (problem.field === "item" && line?.product != null) continue;
-      mistakes.push(problemText(problem));
+      mistakes.push(problemText(problem, name));
     }
   }
 
@@ -510,8 +510,9 @@ function findItem(ingredient, catalog, index, mistakes) {
  * A problem of checkRecipe with the place and the words of the recipe file.
  *
  * @param {Problem} problem
+ * @param {string} name the name of the recipe
  */
-function problemText({ field, index, reason }) {
+function problemText({ field, index, reason }, name) {
   if (field === "lines" || field === "steps") {
     const place = field === "lines" ? "ingredients" : "steps";
     return reason === "too-many"
@@ -536,7 +537,14 @@ function problemText({ field, index, reason }) {
     return `${place}: has more than ${LIMITS[field]} characters`;
   }
   if (field === "slug") {
-    return `${place}: ${reason === "missing" ? "is empty, and the name gives none" : "is not an address"}. Use small letters with no accent, digits, and single hyphens between them`;
+    const form =
+      "Use small letters with no accent, digits, and single hyphens between them";
+    if (reason !== "missing") return `${place}: is not an address. ${form}`;
+    const fromName = slugFromName(name);
+    // The key is in the file: without it, the slug would be this one.
+    return fromName
+      ? `${place}: is empty. Remove the key \`slug\` to get ${json(fromName)} from the name, or write an address. ${form}`
+      : `${place}: must have an address, because the name gives none. ${form}`;
   }
   return `${place}: ${reason === "missing" ? "is empty" : "is not correct"}`;
 }
