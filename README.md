@@ -203,7 +203,7 @@ Cloudflare's free plan gives each request 10 ms of CPU time, and stops a Worker 
 npm run cpu:check
 ```
 
-It asks for the passphrase, with hidden input, and never saves it. Then it sends about 170 requests of its own, and reads the CPU time of each one from `wrangler tail`. It changes no data. Wrangler must be signed in.
+It asks for the passphrase, with hidden input, and never saves it. Then it sends about 170 requests of its own, and reads the CPU time of each one from `wrangler tail`. It waits one second between two requests, because the tail loses events in a fast burst, so a run takes about three minutes. It changes no data. Wrangler must be signed in.
 
 | Result | Meaning |
 | --- | --- |

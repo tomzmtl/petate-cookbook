@@ -28,6 +28,9 @@ const WAITS = {
   trialEvery: 2000,
   tailStart: 60_000,
   request: 30_000,
+  // Between two requests. In a fast burst, the tail loses most of the events
+  // after the first ten or so, and gives no warning.
+  pause: 1000,
   late: 30_000,
   stop: 10_000,
 };
@@ -536,6 +539,8 @@ async function signIn({ tail, send, waits, input, passphrase }) {
 
   // Also counts the wrong tries: no two requests may have the same item.
   for (let number = 1; sent.length < count && !tail.hasEnded(); number++) {
+    await pause(tail, waits);
+    if (tail.hasEnded()) break;
     const item = itemName("sign-in", number);
     let response;
     try {
@@ -667,6 +672,8 @@ async function readPage({ line, path, cookie, tail, send, waits }) {
   /** @type {Requests["sent"]} */
   const sent = [];
   for (let number = 1; number <= line.count && !tail.hasEnded(); number++) {
+    await pause(tail, waits);
+    if (tail.hasEnded()) break;
     const item = itemName(line.id, number);
     try {
       const { status } = await send(item, path, options);
@@ -680,7 +687,8 @@ async function readPage({ line, path, cookie, tail, send, waits }) {
 }
 
 /**
- * The run has about 170 requests: without a text, it looks blocked.
+ * The run has about 170 requests, one each second: without a text, it looks
+ * blocked.
  *
  * @param {{ name: string }} line
  */
@@ -717,6 +725,16 @@ function whyNoAnswer(error, waits) {
  */
 function itemName(id, number) {
   return `${id}-${String(number).padStart(2, "0")}`;
+}
+
+/**
+ * Waits before a measured request. The end of the tail ends the wait.
+ *
+ * @param {ReturnType<typeof openTail>} tail
+ * @param {typeof WAITS} waits
+ */
+async function pause(tail, waits) {
+  await waitUntil(() => tail.hasEnded(), waits.pause);
 }
 
 /**

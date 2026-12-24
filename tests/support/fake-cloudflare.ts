@@ -37,6 +37,8 @@ export interface SiteRequest {
   body: string;
   /** The value of X-Cpu-Check-Item. */
   item: string;
+  /** When it arrived, in ms. */
+  at: number;
   /** Whether the other side closed it before it got an answer. */
   closed: boolean;
 }
@@ -121,6 +123,7 @@ export async function fakeCloudflare(
       headers: incoming.headers,
       body: "",
       item: String(incoming.headers["x-cpu-check-item"] ?? ""),
+      at: performance.now(),
       closed: false,
     };
     requests.push(request);

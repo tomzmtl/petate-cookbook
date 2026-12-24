@@ -70,7 +70,8 @@ test("the CPU check measures each real page, and changes no data", async ({
 
     const { status, output } = await repo.run(
       "cpu-check.mjs",
-      ["--test-url", cloud.url],
+      // The pause is for the tail of Cloudflare, which is simulated here.
+      ["--test-url", cloud.url, "--test-waits", '{"pause":1}'],
       {
         env: { NODE_OPTIONS: `--import=${ONLY_LOCAL}` },
         // The site refuses the first one, and the command asks again.

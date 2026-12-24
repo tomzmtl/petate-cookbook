@@ -33,6 +33,7 @@ const WAITS = {
   trialEvery: 100,
   tailStart: 15_000,
   request: 10_000,
+  pause: 1,
   late: 5_000,
   stop: 5_000,
 };
@@ -730,6 +731,47 @@ describe("the sign-ins", OPTIONS, () => {
     expect(status).toBe(1);
     expect(signInRow(output)).toMatch(/the site did not answer \([A-Z_]+\)/);
     expect(setup.signIns()).toHaveLength(3);
+  });
+});
+
+// The tail of Cloudflare loses events when the requests come in a fast burst.
+describe("the pause between the requests", OPTIONS, () => {
+  /** The shortest time between two measured requests, in ms. */
+  function shortestGap(cloud: FakeCloudflare) {
+    const times = cloud.requests
+      .filter((r) => !isOf("trial", r.item))
+      .map((r) => r.at);
+    expect(times.length).toBeGreaterThan(2);
+    return Math.min(...times.slice(1).map((time, i) => time - times[i]));
+  }
+
+  it("comes before each sign-in and each page", async () => {
+    const { cloud, check, signIns } = await setUp();
+
+    const { output } = await check([], { waits: { pause: 50 } });
+
+    expect(lastLine(output)).toBe(REPORT_END);
+    expect(signIns()).toHaveLength(10);
+    // A timer and the network can each be a little early or late.
+    expect(shortestGap(cloud)).toBeGreaterThan(35);
+  });
+
+  it("is one second in a real run, and the end of the tail ends it", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      event: ({ item }) => {
+        if (item !== "sign-in-03") return undefined;
+        cloud!.endTail({ code: 0 });
+        return undefined;
+      },
+    });
+    cloud = setup.cloud;
+
+    // Without this wait, the command uses its own.
+    await setup.check([], { waits: { pause: undefined } });
+
+    expect(setup.signIns()).toHaveLength(3);
+    expect(shortestGap(cloud)).toBeGreaterThan(900);
   });
 });
 
