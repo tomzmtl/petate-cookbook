@@ -117,6 +117,8 @@ function reportRow(output: string, name: string) {
   return lines.slice(start, next).join("\n");
 }
 
+const lastLine = (output: string) => output.trimEnd().split("\n").at(-1);
+
 interface CheckOptions extends Omit<RunOptions, "env"> {
   waits?: Partial<typeof WAITS>;
 }
@@ -731,8 +733,6 @@ describe("the sign-ins", OPTIONS, () => {
 });
 
 describe("the pages", OPTIONS, () => {
-  const lastLine = (output: string) => output.trimEnd().split("\n").at(-1);
-
   /** Every file of the test, also the calls to Wrangler and the database. */
   function filesWith(repo: ScriptRepo, texts: string[]) {
     const root = dirname(repo.dir);
@@ -1057,6 +1057,28 @@ describe("the pages", OPTIONS, () => {
     expect(cloud.requests.filter((r) => isOf("liste", r.item))).toHaveLength(3);
   });
 
+  it("measures only /connexion after a first sign-in above its time limit", async () => {
+    const { check, production, signIns, reads } = await setUp({
+      answer: ({ item }) => (item === "sign-in-01" ? "never" : undefined),
+    });
+    production();
+
+    const { status, output } = await check([], {
+      waits: { request: 2000, late: 500 },
+    });
+
+    expect(status).toBe(1);
+    expect(signIns()).toHaveLength(1);
+    expect(reportRow(output, "Sign-in")).toContain("no answer in 2 s");
+    expect(reportRow(output, "/connexion")).toMatch(/ OK .*20 of 20 figures$/);
+    for (const [, name] of PAGES.slice(1)) {
+      expect(reportRow(output, name)).toMatch(
+        /Not measured .*\n {2}no session$/,
+      );
+    }
+    expect(reads()).toEqual([]);
+  });
+
   it("stops at a SIGINT during a read of the database, also when the read fails", async () => {
     const setup = await setUp();
     setup.production();
@@ -1070,6 +1092,184 @@ describe("the pages", OPTIONS, () => {
     expect(setup.reads()).toHaveLength(1);
     expect(setup.cloud.requests.at(-1)!.method).toBe("POST");
     setup.expectTailStopped();
+  });
+});
+
+describe("a tail that ends in the middle", OPTIONS, () => {
+  // Long enough for the command to see the end of the tail before the answer.
+  const SEEN = { wait: 1500 };
+  const CLOSED = "the tail ended: Cloudflare closed the connection";
+
+  /** A run whose tail ends while the site works on the request `item`. */
+  async function endAt(
+    item: string,
+    end: Parameters<FakeCloudflare["endTail"]>[0] = { code: 0 },
+    options: CloudflareOptions = {},
+  ) {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      ...options,
+      answer: (request) => {
+        if (request.item !== item) return options.answer?.(request);
+        cloud!.endTail(end);
+        return options.answer?.(request) ?? SEEN;
+      },
+    });
+    cloud = setup.cloud;
+    setup.production();
+    return setup;
+  }
+
+  describe.each([
+    ["with 0 and no text", { code: 0 }, CLOSED],
+    [
+      "with 1, after its last message",
+      {
+        code: 1,
+        stdout: '"Unable to reconnect to the tail"\n',
+        stderr: "an old warning\n",
+      },
+      "the tail ended: Unable to reconnect to the tail",
+    ],
+  ])("%s", OPTIONS, (_, end, reason) => {
+    it.each([
+      ["OK", 2, "9 lines: 5 not measured."],
+      ["Warning", 7, "9 lines: 1 with a warning, 5 not measured."],
+      ["Failure", 10, "9 lines: 1 failed, 5 not measured."],
+    ])(
+      "keeps the complete lines, one of them %s",
+      async (result, cpuTime, last) => {
+        const { cloud, check } = await endAt("liste-06", end, {
+          event: ({ item }) =>
+            isOf("accueil", item) ? { cpuTime } : undefined,
+        });
+
+        const { status, output } = await check(["--after-deploy"]);
+
+        expect(status, output).toBe(1);
+        expect(lastLine(output)).toBe(last);
+        expect(reportRow(output, "/")).toContain(` ${result} `);
+        for (const name of ["/connexion", "Sign-in", "A recipe"]) {
+          expect(reportRow(output, name)).toMatch(/ OK [^\n]+$/);
+        }
+        for (const [, name] of PAGES.slice(3)) {
+          expect(reportRow(output, name)).toMatch(/ Not measured /);
+          expect(reportRow(output, name).split("\n").slice(1)).toEqual([
+            `  ${reason}`,
+          ]);
+        }
+        expect(reportRow(output, "/liste")).toContain("5 of 20 figures");
+        expect(cloud.requests.at(-1)!.item).toBe("liste-06");
+
+        // Production first, then the end of the tail, then the report.
+        const places = [IN_PRODUCTION, "The tail ended: ", "\n/connexion "];
+        const found = places.map((text) => output.indexOf(text));
+        expect(found).not.toContain(-1);
+        expect(found).toEqual([...found].sort((a, b) => a - b));
+        expect(output.includes("an old warning")).toBe(end.code === 1);
+        expect(cloud.tailRuns()).toBe(false);
+      },
+    );
+  });
+
+  it("is an error, also when each line is complete", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      answer: (request) => {
+        if (request.item !== "recette-editeur-20") return undefined;
+        cloud!.endTail({ code: 0, stdout: cloud!.eventText(request, 200) });
+        return SEEN;
+      },
+    });
+    cloud = setup.cloud;
+    setup.production();
+
+    const { status, output } = await setup.check();
+
+    expect(status).toBe(1);
+    expect(output).toContain(
+      "The tail ended: Cloudflare closed the connection",
+    );
+    expect(lastLine(output)).toBe("9 lines: all OK.");
+  });
+
+  it("keeps the failure of a line that isn't complete", async () => {
+    const { check } = await endAt("liste-06", undefined, {
+      event: ({ item }) =>
+        item === "liste-02" ? { outcome: "exceededCpu" } : undefined,
+    });
+
+    const { status, output } = await check();
+
+    expect(status).toBe(1);
+    expect(reportRow(output, "/liste")).toMatch(/^\/liste +Failure /);
+    expect(reportRow(output, "/liste")).toContain(CLOSED);
+    expect(lastLine(output)).toBe("9 lines: 1 failed, 4 not measured.");
+  });
+
+  it("asks and reads nothing more when it ends in a wrong try", async () => {
+    const { cloud, check, reads } = await endAt("sign-in-01");
+
+    const { status, output } = await check([], {
+      input: `poivre sel\n${PASSPHRASE}\n`,
+    });
+
+    expect(status).toBe(1);
+    expect(output.split(QUESTION)).toHaveLength(2);
+    expect(output).not.toContain(NO_PASSPHRASE);
+    expect(lastLine(output)).toBe("9 lines: 9 not measured.");
+    expect(reportRow(output, "Sign-in")).toContain(CLOSED);
+    expect(cloud.requests.at(-1)!.item).toBe("sign-in-01");
+    expect(reads()).toEqual([]);
+  });
+
+  it("sends nothing more when it ends in the sign-ins", async () => {
+    const { cloud, check, reads } = await endAt("sign-in-10");
+
+    const { status, output } = await check();
+
+    expect(status).toBe(1);
+    expect(lastLine(output)).toBe("9 lines: 9 not measured.");
+    expect(cloud.requests.at(-1)!.item).toBe("sign-in-10");
+    expect(reads()).toEqual([]);
+  });
+
+  it("gives both reasons when a page is also above its time limit", async () => {
+    const { cloud, check } = await endAt("liste-03", undefined, {
+      answer: ({ item }) => (item === "liste-03" ? "never" : undefined),
+    });
+
+    const { status, output } = await check([], { waits: { request: 2000 } });
+
+    expect(status).toBe(1);
+    expect(reportRow(output, "/liste")).toContain(
+      `  no answer in 2 s; ${CLOSED}`,
+    );
+    expect(cloud.requests.at(-1)!.item).toBe("liste-03");
+  });
+
+  it("ends the wait for the late figures", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      event: ({ item }) => {
+        if (item !== "recette-editeur-20") return undefined;
+        setTimeout(() => cloud!.endTail({ code: 0 }), 500);
+        return "lost";
+      },
+    });
+    cloud = setup.cloud;
+    setup.production();
+
+    // The time limit of the test is shorter than this wait.
+    const { status, output } = await setup.check([], {
+      waits: { late: 120_000 },
+    });
+
+    expect(status).toBe(1);
+    expect(lastLine(output)).toBe("9 lines: 1 not measured.");
+    const row = reportRow(output, "A saved recipe in the editor");
+    expect(row).toContain("19 of 20 figures");
+    expect(row).toContain(CLOSED);
   });
 });
 
@@ -1252,6 +1452,98 @@ describe("a stop by a signal", OPTIONS, () => {
         expectTailStopped();
       },
     );
+
+    it.each([
+      ["in the sign-ins", "sign-in-04", "SIGINT", 130, 1],
+      ["in the sign-ins", "sign-in-04", "SIGINT", 130, 2],
+      ["in the pages", "liste-04", "SIGINT", 130, 1],
+      ["in the pages", "liste-04", "SIGINT", 130, 2],
+      ["in the pages", "liste-04", "SIGTERM", 143, 1],
+      ["in the late wait", "recette-editeur-20", "SIGINT", 130, 1],
+      ["in the late wait", "recette-editeur-20", "SIGINT", 130, 2],
+    ] as const)(
+      "%s (%s): %s gives %d, sent %d times",
+      async (place, last, signal, status, times) => {
+        const isLate = place === "in the late wait";
+        let child: ChildProcess | undefined;
+        const send = async () => {
+          // For the late wait: the last answer has arrived then.
+          if (isLate) await new Promise((done) => setTimeout(done, 500));
+          for (let i = 0; i < times; i++) {
+            child!.kill(signal);
+            await new Promise((done) => setTimeout(done, 20));
+          }
+        };
+        const setup = await setUp({
+          answer: ({ item }) => {
+            if (item !== last) return undefined;
+            void send();
+            return isLate ? undefined : "never";
+          },
+          event: ({ item }) => (item === last ? "lost" : undefined),
+        });
+        setup.production();
+
+        const result = await setup.check(flags, {
+          waits: { late: 120_000 },
+          onOutput: (one) => (child = one),
+        });
+
+        expect(result.status, result.output).toBe(status);
+        expectStopped(result.output);
+        expect(setup.cloud.requests.at(-1)!.item).toBe(last);
+        setup.expectTailStopped();
+      },
+    );
+  });
+
+  it("stops the tail one time when a SIGINT comes while it stops", async () => {
+    const { cloud, check, production } = await setUp({ ignoreSigint: true });
+    production();
+    let child: ChildProcess | undefined;
+    const running = check([], {
+      waits: { stop: 3000 },
+      onOutput: (one) => (child = one),
+    });
+    await expect
+      .poll(() => cloud.tailSignals(), { timeout: 20_000 })
+      .toEqual(["SIGINT"]);
+    child!.kill("SIGINT");
+
+    const { status, output } = await running;
+
+    // The report wasn't printed yet.
+    expect(status, output).toBe(130);
+    expect(lastLine(output)).toBe(STOPPED);
+    expect(output).toContain("live session can stay open");
+    expect(output).not.toContain("9 lines");
+    expect(cloud.tailSignals()).toEqual(["SIGINT"]);
+    await expect.poll(() => cloud.tailRuns()).toBe(false);
+  });
+
+  it("is a stop, and no report, when the tail has also ended", async () => {
+    let child: ChildProcess | undefined;
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      answer: ({ item }) => {
+        if (item !== "liste-04") return undefined;
+        cloud!.endTail({ code: 0 });
+        setTimeout(() => child!.kill("SIGINT"), 1000);
+        return "never";
+      },
+    });
+    cloud = setup.cloud;
+    setup.production();
+
+    const { status, output } = await setup.check([], {
+      onOutput: (one) => (child = one),
+    });
+
+    expect(status, output).toBe(130);
+    expect(lastLine(output)).toBe(STOPPED);
+    expect(output).not.toContain("9 lines");
+    expect(cloud.requests.at(-1)!.item).toBe("liste-04");
+    expect(cloud.tailRuns()).toBe(false);
   });
 
   it("starts no tail after a SIGINT while Wrangler looks for the version", async () => {

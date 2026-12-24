@@ -92,9 +92,15 @@ process.exit(await main());
 /** Does the check, prints how it ended, and gives the exit code. */
 async function main() {
   try {
-    const { judgements, tailEnded } = await check();
-    const code = exitCode(judgements, { tailEnded });
-    console.log(withNotes(code, `\n${formatReport(judgements)}`));
+    const { judgements, tailEnd } = await check();
+    const code = exitCode(judgements, { tailEnded: tailEnd !== null });
+    const report = `\n${formatReport(judgements)}`;
+    console.log(
+      withNotes(
+        code,
+        tailEnd === null ? report : `${tailMessage(tailEnd)}\n${report}`,
+      ),
+    );
     return code;
   } catch (error) {
     if (stop.signal.aborted) {
@@ -152,6 +158,16 @@ function describe(error) {
   return [`The CPU check has an unexpected error: ${name}`, ...places].join(
     "\n",
   );
+}
+
+/**
+ * @typedef {{ reason: string, output: string }} TailEnd
+ * @param {TailEnd} end
+ */
+function tailMessage({ reason, output }) {
+  return [`The tail ended: ${reason}`, output.trim()]
+    .filter((text) => text !== "")
+    .join("\n");
 }
 
 /** Asks, then measures. Throws when there is no result. */
@@ -224,7 +240,8 @@ async function measure({ site, waits, input, passphrase }) {
 
   /** @type {Map<string, Requests>} by the id of the line */
   const lines = new Map();
-  let tailEnded;
+  /** @type {TailEnd | null} */
+  let tailEnd = null;
   const tail = openTail({
     versionId,
     header: `X-Cpu-Check-Run:${run}`,
@@ -233,20 +250,38 @@ async function measure({ site, waits, input, passphrase }) {
   // From here, each way out must stop the tail: it holds a live session open.
   try {
     await waitForTail({ tail, figures, send, waits });
-    const signIns = await signIn({ send, waits, input, passphrase });
+    const signIns = await signIn({
+      tail,
+      send,
+      waits,
+      input,
+      passphrase,
+    });
     lines.set("sign-in", signIns);
     input.close(); // also when no sign-in succeeded
 
-    const { cookie } = signIns;
-    const pages = await findPages(cookie !== null);
-    for (const line of LINES.filter(({ id }) => pages.has(id))) {
-      const page = pages.get(line.id);
-      lines.set(
-        line.id,
-        "problem" in page
-          ? { sent: [], problem: page.problem }
-          : await readPage({ line, path: page.path, cookie, send, waits }),
-      );
+    // After the end of the tail, a request can't get a figure: nothing more is
+    // read or sent, and the report shows what is complete.
+    if (!tail.hasEnded()) {
+      const { cookie } = signIns;
+      const pages = await findPages(cookie !== null);
+      for (const line of LINES.filter(({ id }) => pages.has(id))) {
+        if (tail.hasEnded()) break;
+        const page = pages.get(line.id);
+        lines.set(
+          line.id,
+          "problem" in page
+            ? { sent: [], problem: page.problem }
+            : await readPage({
+                line,
+                path: page.path,
+                cookie,
+                tail,
+                send,
+                waits,
+              }),
+        );
+      }
     }
 
     const items = [...lines.values()].flatMap(({ sent }) =>
@@ -256,22 +291,42 @@ async function measure({ site, waits, input, passphrase }) {
       () => tail.hasEnded() || items.every((item) => figures.has(item)),
       waits.late,
     );
-    tailEnded = tail.hasEnded();
+    if (tail.hasEnded()) tailEnd = await tail.ended;
   } finally {
     tailLeftOpen = !(await tail.stop(waits.stop));
   }
   stop.signal.throwIfAborted();
   return {
-    judgements: LINES.map((line) => {
-      const { sent, problem } = lines.get(line.id) ?? NO_REQUESTS;
-      const measured = sent.map(({ item, status }) => ({
-        status,
-        figure: figures.get(item) ?? null,
-      }));
-      return judgeLine(line, measured, problem);
-    }),
-    tailEnded,
+    judgements: LINES.map((line) =>
+      judge(line, lines.get(line.id) ?? NO_REQUESTS, figures, tailEnd),
+    ),
+    tailEnd,
   };
+}
+
+/**
+ * The result of one line. When the tail ended too early, only a line whose
+ * requests all have a figure keeps its usual result.
+ *
+ * @param {import("./lib/cpu-rules.mjs").Line} line
+ * @param {Requests} requests
+ * @param {Map<string, import("./lib/cpu-rules.mjs").Figure>} figures
+ * @param {TailEnd | null} tailEnd
+ */
+function judge(line, { sent, problem }, figures, tailEnd) {
+  const measured = sent.map(({ item, status }) => ({
+    status,
+    figure: figures.get(item) ?? null,
+  }));
+  const complete =
+    measured.length === line.count &&
+    measured.every(({ figure }) => figure !== null);
+  if (tailEnd === null || complete) return judgeLine(line, measured, problem);
+
+  const ended = `the tail ended: ${tailEnd.reason}`;
+  return judgeLine(line, measured, {
+    text: problem === null ? ended : `${problem.text}; ${ended}`,
+  });
 }
 
 /**
@@ -433,12 +488,7 @@ async function waitForTail({ tail, figures, send, waits }) {
 
   if (hasFigure()) return;
   if (tail.hasEnded()) {
-    const { reason, output } = await tail.ended;
-    throw new CheckError(
-      [`The tail ended: ${reason}`, output.trim(), HELP]
-        .filter((text) => text !== "")
-        .join("\n"),
-    );
+    throw new CheckError(`${tailMessage(await tail.ended)}\n${HELP}`);
   }
   const seconds = waits.tailStart / 1000;
   throw new CheckError(
@@ -449,12 +499,13 @@ async function waitForTail({ tail, figures, send, waits }) {
 }
 
 /**
- * Signs in until enough requests count. A 401 before the first success is a
- * wrong passphrase: it doesn't count, and the person types it again. Every
- * other answer counts, also an error: a sign-in that Cloudflare stops is what
- * the check looks for.
+ * Signs in until enough requests count, or until the tail ends. A 401 before
+ * the first success is a wrong passphrase: it doesn't count, and the person
+ * types it again. Every other answer counts, also an error: a sign-in that
+ * Cloudflare stops is what the check looks for.
  *
  * @param {{
+ *   tail: ReturnType<typeof openTail>,
  *   send: (item: string, path: string, options: { form: Record<string, string> }) => Promise<Response>,
  *   waits: typeof WAITS,
  *   input: HiddenInput,
@@ -463,7 +514,7 @@ async function waitForTail({ tail, figures, send, waits }) {
  * @returns {Promise<Requests & { cookie: string | null }>} `cookie` is the
  *   session of the first success. Never print it.
  */
-async function signIn({ send, waits, input, passphrase }) {
+async function signIn({ tail, send, waits, input, passphrase }) {
   const line = LINES.find(({ id }) => id === "sign-in");
   const { count, status: success } = line;
   sayStart(line);
@@ -474,7 +525,7 @@ async function signIn({ send, waits, input, passphrase }) {
   let wrongTries = 0;
 
   // Also counts the wrong tries: no two requests may have the same item.
-  for (let number = 1; sent.length < count; number++) {
+  for (let number = 1; sent.length < count && !tail.hasEnded(); number++) {
     const item = itemName("sign-in", number);
     let response;
     try {
@@ -494,6 +545,7 @@ async function signIn({ send, waits, input, passphrase }) {
         );
       }
       console.log("Wrong passphrase.");
+      if (tail.hasEnded()) break; // no question for nothing
       passphrase = await askPassphrase(input);
       continue;
     }
@@ -586,24 +638,25 @@ async function findRow(name, statement) {
 
 /**
  * Sends the requests of one page, one after the other. An unexpected answer
- * doesn't stop them, but a request with no answer does.
+ * doesn't stop them, but a request with no answer and the end of the tail do.
  *
  * @param {{
  *   line: import("./lib/cpu-rules.mjs").Line,
  *   path: string,
  *   cookie: string | null,
+ *   tail: ReturnType<typeof openTail>,
  *   send: (item: string, path: string, options: { cookie?: string }) => Promise<Response>,
  *   waits: typeof WAITS,
  * }} options
  * @returns {Promise<Requests>}
  */
-async function readPage({ line, path, cookie, send, waits }) {
+async function readPage({ line, path, cookie, tail, send, waits }) {
   sayStart(line);
   // The sign-in page is read signed out, as a person sees it.
   const options = path === "/connexion" || cookie === null ? {} : { cookie };
   /** @type {Requests["sent"]} */
   const sent = [];
-  for (let number = 1; number <= line.count; number++) {
+  for (let number = 1; number <= line.count && !tail.hasEnded(); number++) {
     const item = itemName(line.id, number);
     try {
       const { status } = await send(item, path, options);
