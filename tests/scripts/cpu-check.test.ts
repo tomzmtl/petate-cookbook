@@ -29,6 +29,7 @@ const ONLY_LOCAL = pathToFileURL(
 // Many short processes for each test: slow beside the other test files.
 const OPTIONS = { concurrent: true, timeout: 30_000 };
 const WAITS = {
+  version: 10_000,
   trialEvery: 100,
   tailStart: 15_000,
   request: 10_000,
@@ -1306,6 +1307,22 @@ describe("an error before the first figure", OPTIONS, () => {
 
       expect(result.status).toBe(1);
       expectMessage(result.output, flags, ...texts);
+      expect(tails()).toEqual([]);
+      expect(cloud.requests).toEqual([]);
+    });
+
+    it("stops when Wrangler doesn't give the version in time", async () => {
+      const { repo, cloud, check, tails } = await setUp();
+      // It ends by itself, so that a failed test leaves no process behind.
+      repo.fake("wrangler", "setTimeout(() => process.exit(9), 15_000);");
+
+      const result = await check(flags, { waits: { version: 1000 } });
+
+      expect(result.status, result.output).toBe(1);
+      expect(result.output).toContain(
+        "Wrangler did not give the active version in 1 s.",
+      );
+      expect(result.output.includes(IN_PRODUCTION)).toBe(flags.length > 0);
       expect(tails()).toEqual([]);
       expect(cloud.requests).toEqual([]);
     });

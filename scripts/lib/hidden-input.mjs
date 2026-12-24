@@ -2,6 +2,9 @@
 
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
+import { setTimeout as wait } from "node:timers/promises";
+
+const EARLY_KEYS_MS = 50;
 
 /**
  * Opens the keyboard (or a pipe) once, for any number of questions. `ask`
@@ -12,10 +15,14 @@ import { Writable } from "node:stream";
  * readline reads it as a key. `onInterrupt` tells the caller about it. Close
  * the input as soon as there is nothing more to ask.
  *
- * @param {{ onInterrupt?: () => void }} [options]
+ * With `dropEarly`, a question in a terminal takes only what is typed after it:
+ * a key pressed during a wait before it is no answer. A pipe keeps all its
+ * lines.
+ *
+ * @param {{ onInterrupt?: () => void, dropEarly?: boolean }} [options]
  * @returns {{ ask: (prompt: string) => Promise<string | null>, close: () => void }}
  */
-export function openHiddenInput({ onInterrupt } = {}) {
+export function openHiddenInput({ onInterrupt, dropEarly = false } = {}) {
   // readline echoes each key to its output, so this one prints nothing.
   const output = new Writable({
     write(_chunk, _encoding, done) {
@@ -33,11 +40,33 @@ export function openHiddenInput({ onInterrupt } = {}) {
   });
   // The line iterator buffers input, so piped lines aren't lost between prompts.
   const lines = rl[Symbol.asyncIterator]();
+  let unread = 0; // the lines that the iterator holds
+  rl.on("line", () => (unread += 1));
+  let closed = false;
+  rl.on("close", () => (closed = true));
+
+  async function nextLine() {
+    const line = await lines.next();
+    if (!line.done) unread -= 1;
+    return line;
+  }
+
+  async function dropEarlyKeys() {
+    // Keys typed before the input was open, or while the process was blocked,
+    // still wait in the terminal. Let them arrive first.
+    await wait(EARLY_KEYS_MS);
+    while (unread > 0) await nextLine();
+    if (closed) return;
+    // The start of a line: these keys delete it on both sides of the cursor.
+    rl.write(null, { ctrl: true, name: "u" });
+    rl.write(null, { ctrl: true, name: "k" });
+  }
 
   return {
     async ask(prompt) {
+      if (dropEarly && process.stdin.isTTY) await dropEarlyKeys();
       process.stdout.write(prompt);
-      const { value, done } = await lines.next();
+      const { value, done } = await nextLine();
       process.stdout.write("\n");
       return done ? null : value.trim();
     },

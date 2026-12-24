@@ -112,16 +112,23 @@ export function remoteBookmark() {
 
 /**
  * The ids of the versions of the Worker that get requests now. Throws, with
- * Wrangler's output, on a failure.
+ * Wrangler's output, on a failure. It blocks the process, so `limit` (in ms)
+ * ends a Wrangler that hangs.
  *
+ * @param {number} [limit]
  * @returns {string[]}
  */
-export function activeVersions() {
+export function activeVersions(limit) {
   const { status, stdout, stderr, error } = spawnSync(
     WRANGLER,
     ["deployments", "status", "--json"],
-    { encoding: "utf8" },
+    { encoding: "utf8", timeout: limit },
   );
+  if (/** @type {NodeJS.ErrnoException} */ (error)?.code === "ETIMEDOUT") {
+    throw new Error(
+      `Wrangler did not give the active version in ${limit / 1000} s.`,
+    );
+  }
   if (error) throw error;
   const versions = status === 0 ? parse(stdout)?.versions : null;
   if (

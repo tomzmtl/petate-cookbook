@@ -91,11 +91,11 @@ async function isGone(pid: string) {
 }
 
 describe("activeVersions", OPTIONS, () => {
-  async function versions(wrangler: string) {
+  async function versions(wrangler: string, limit = "") {
     const { repo } = setUp(wrangler);
     const { status, output } = await repo.evaluate(
       `import { activeVersions } from "${LIB}";
-       console.log(JSON.stringify(activeVersions()));`,
+       console.log(JSON.stringify(activeVersions(${limit})));`,
     );
     return { status, output, calls: repo.calls() };
   }
@@ -139,6 +139,15 @@ describe("activeVersions", OPTIONS, () => {
     expect(status).toBe(1);
     expect(output).toContain("Wrangler gave no active version");
     expect(output).toContain("raison");
+  });
+
+  it("ends a Wrangler that doesn't answer in time", async () => {
+    const { status, output } = await versions(STAY, "1500");
+
+    expect(status).toBe(1);
+    expect(output).toContain(
+      "Wrangler did not give the active version in 1.5 s",
+    );
   });
 });
 

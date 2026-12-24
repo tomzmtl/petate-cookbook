@@ -24,6 +24,7 @@ import { activeVersions, openTail, query } from "./lib/wrangler.mjs";
 
 const PRODUCTION = "https://recettes.petate.workers.dev";
 const WAITS = {
+  version: 30_000,
   trialEvery: 2000,
   tailStart: 60_000,
   request: 30_000,
@@ -178,7 +179,11 @@ async function check() {
   // One input for all the tries: a second one would lose the lines that the
   // first one already read. While it is open in a terminal, Ctrl+C comes from
   // it, and not as a signal.
-  const input = openHiddenInput({ onInterrupt: () => interrupt(130) });
+  // A key pressed during a wait must not skip the check at the next question.
+  const input = openHiddenInput({
+    onInterrupt: () => interrupt(130),
+    dropEarly: true,
+  });
   stop.signal.addEventListener("abort", () => input.close());
   try {
     const passphrase = await askPassphrase(input);
@@ -194,7 +199,7 @@ async function check() {
  * @param {{ site: string, waits: typeof WAITS, input: HiddenInput, passphrase: string }} options
  */
 async function measure({ site, waits, input, passphrase }) {
-  const versionId = await findVersion();
+  const versionId = await findVersion(waits.version);
 
   const run = Array.from(
     { length: 12 },
@@ -412,11 +417,16 @@ async function askPassphrase(input) {
   return passphrase;
 }
 
-/** The id of the one active version: figures of two would mix. */
-async function findVersion() {
+/**
+ * The id of the one active version: figures of two would mix.
+ *
+ * @param {number} limit in ms. Ctrl+C has no effect during this call: the input
+ *   is still open, and the call blocks the process.
+ */
+async function findVersion(limit) {
   let versions;
   try {
-    versions = activeVersions();
+    versions = activeVersions(limit);
   } catch (error) {
     await seeSignals();
     throw new CheckError(`${error.message.trimEnd()}\n${HELP}`);
