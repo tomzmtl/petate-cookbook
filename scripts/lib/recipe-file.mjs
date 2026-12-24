@@ -1,9 +1,11 @@
 // The pure rules of the skill /recette (spec/SPEC-recipe-skill.md, "The recipe
-// file"): reads a recipe file and finds its products in the catalog. No file
-// access and no Node import, so the unit tests can run it in workerd. The rules
-// for names, quantities, units and recipes are those of src/lib/, as in the
-// editor.
+// file" and "The save"): reads a recipe file, finds its products in the catalog,
+// makes the rows of a save, compares them with what was saved, and prints a
+// recipe. No file access and no Node import, so the unit tests can run it in
+// workerd. The rules for names, quantities, units and recipes are those of
+// src/lib/, as in the editor.
 
+import { itemName } from "../../src/lib/list/name.ts";
 import {
   cleanName,
   MAX_NAME_LENGTH,
@@ -12,6 +14,7 @@ import {
   uniqueKey,
   validateName,
 } from "../../src/lib/normalize.ts";
+import { quantityText } from "../../src/lib/recipes/display.ts";
 import {
   checkRecipe,
   LIMITS,
@@ -20,6 +23,8 @@ import {
 } from "../../src/lib/recipes/rules.ts";
 import { slugFromName } from "../../src/lib/recipes/slug.ts";
 import { readQuantity, readUnit } from "../../src/lib/recipes/typed.ts";
+import { keyBetween } from "../../src/lib/server/catalog/positions.ts";
+import { insertRow, sqlValue } from "./sql.mjs";
 
 /**
  * @typedef {import("../../src/lib/recipes/rules.ts").RecipeInput} RecipeInput
@@ -87,12 +92,13 @@ export function printable(text) {
 }
 
 /**
- * A text from the file or the database, for a mistake.
+ * A value as JSON on one line, for the terminal. (After JSON.stringify, because
+ * printable would break a JSON text that has line breaks.)
  *
- * @param {string} text
+ * @param {unknown} value
  */
-function quoted(text) {
-  return printable(JSON.stringify(text));
+function json(value) {
+  return printable(JSON.stringify(value));
 }
 
 /**
@@ -159,7 +165,7 @@ function isObject(value) {
 function checkKeys(value, known, place, mistakes) {
   for (const key of Object.keys(value)) {
     if (!known.includes(key)) {
-      mistakes.push(`${place}: the key ${quoted(key)} is not known`);
+      mistakes.push(`${place}: the key ${json(key)} is not known`);
     }
   }
 }
@@ -286,7 +292,7 @@ function readAmount(value, place, mistakes) {
   const quantity = wrong ? null : readQuantity(value);
   if (wrong) mistakes.push(`${place}: ${wrong}`);
   if (quantity === undefined) {
-    mistakes.push(`${place}: ${quoted(value)} is not a quantity`);
+    mistakes.push(`${place}: ${json(value)} is not a quantity`);
   }
   return quantity ?? null;
 }
@@ -334,7 +340,7 @@ export function resolveRecipe(file, state) {
     if (slug === file.slug || nameKey(name) === nameKey(file.name)) {
       const field = slug === file.slug ? "slug" : "name";
       mistakes.push(
-        `${field}: the recipe ${quoted(name)} exists already, at /recettes/${printable(slug)}`,
+        `${field}: the recipe ${json(name)} exists already, at /recettes/${printable(slug)}`,
       );
     }
   }
@@ -451,7 +457,7 @@ function checkNewName(name, existing, place, mistakes) {
   const other = existing.find((one) => namesClash(name, one.name));
   if (other) {
     mistakes.push(
-      `${place}: ${quoted(name)} is too close to ${quoted(other.name)}, which exists already`,
+      `${place}: ${json(name)} is too close to ${json(other.name)}, which exists already`,
     );
   }
 }
@@ -484,7 +490,7 @@ function findItem(ingredient, catalog, index, mistakes) {
   const product = findNamed(catalog, ingredient.product);
   if (!product) {
     mistakes.push(
-      `${place}.product: ${quoted(ingredient.product)} is not in the catalog and not in \`create\``,
+      `${place}.product: ${json(ingredient.product)} is not in the catalog and not in \`create\``,
     );
     return null;
   }
@@ -493,7 +499,7 @@ function findItem(ingredient, catalog, index, mistakes) {
   const variant = findNamed(product.variants, ingredient.variant);
   if (!variant) {
     mistakes.push(
-      `${place}.variant: ${quoted(product.name)} has no variant ${quoted(ingredient.variant)}, in the catalog or in \`create\``,
+      `${place}.variant: ${json(product.name)} has no variant ${json(ingredient.variant)}, in the catalog or in \`create\``,
     );
     return null;
   }
@@ -533,4 +539,245 @@ function problemText({ field, index, reason }) {
     return `${place}: ${reason === "missing" ? "is empty, and the name gives none" : "is not an address"}. Use small letters with no accent, digits, and single hyphens between them`;
   }
   return `${place}: ${reason === "missing" ? "is empty" : "is not correct"}`;
+}
+
+/**
+ * The INSERT statements of a save, for one batch: the new products, the new
+ * variants, the recipe and its lines. The rows are those of createProduct,
+ * addVariant and saveRecipe (src/lib/server/). `state` is the one that the plan
+ * was made from.
+ *
+ * @param {Plan} plan
+ * @param {State} state
+ * @param {{ id: string, now: number }} options the id of the recipe, and the
+ *   time in ms
+ * @returns {string[]}
+ */
+export function saveStatements(plan, state, { id, now }) {
+  const { recipe, newProducts, newVariants } = plan;
+  const times = { created_at: now, updated_at: now };
+
+  /** @type {string | null} */
+  let last = null;
+  // Byte by byte, as the column: the keys are ASCII.
+  for (const { position } of state.products) {
+    if (last === null || position > last) last = position;
+  }
+  const products = newProducts.map(({ id, name }) => {
+    last = keyBetween(last, null);
+    return insertRow("products", {
+      id,
+      ...nameColumns(name),
+      position: last,
+      ...times,
+    });
+  });
+
+  /** @type {Map<string, number>} the next position of each product */
+  const next = new Map(
+    state.products.map(({ id, variants }) => [
+      id,
+      Math.max(-1, ...variants.map(({ position }) => position)) + 1,
+    ]),
+  );
+  const variants = newVariants.map(({ id, productId, name }) => {
+    const position = next.get(productId) ?? 0;
+    next.set(productId, position + 1);
+    return insertRow("product_variants", {
+      id,
+      product_id: productId,
+      ...nameColumns(name),
+      position,
+      ...times,
+    });
+  });
+
+  return [
+    ...products,
+    ...variants,
+    insertRow("recipes", { id, ...recipeColumns(recipe), ...times }),
+    ...recipe.lines.map((line, position) =>
+      insertRow("recipe_ingredients", {
+        id: crypto.randomUUID(),
+        recipe_id: id,
+        position,
+        quantity: line.quantity,
+        unit: line.unit,
+        unit_word: line.unitWord,
+        product_id: line.productId,
+        variant_id: line.variantId,
+        label: line.label,
+        note: line.note,
+      }),
+    ),
+  ];
+}
+
+/** @param {string} name */
+function nameColumns(name) {
+  return { name, unique_key: uniqueKey(name), name_key: nameKey(name) };
+}
+
+/** @param {RecipeInput} recipe */
+function recipeColumns({ slug, name, steps }) {
+  return {
+    slug,
+    name,
+    name_key: nameKey(name),
+    draft: 1, // always: the owner publishes in the editor
+    steps: JSON.stringify(steps),
+  };
+}
+
+/**
+ * The statements that read what a save wrote, for `differences`: the recipe
+ * with this id (no row when it is not there), and its lines in order.
+ *
+ * @param {string} id
+ * @returns {string[]}
+ */
+export function READ_BACK(id) {
+  return [
+    `SELECT slug, name, name_key, draft, steps FROM recipes WHERE id = ${sqlValue(id)}`,
+    `SELECT l.position, l.quantity, l.unit, l.unit_word, l.label, l.note,
+       p.name AS product, v.name AS variant
+     FROM recipe_ingredients l
+     LEFT JOIN products p ON p.id = l.product_id
+     LEFT JOIN product_variants v ON v.id = l.variant_id
+     WHERE l.recipe_id = ${sqlValue(id)}
+     ORDER BY l.position, l.id`,
+  ];
+}
+
+/**
+ * The fields of the saved recipe that are not equal to the plan, such as `name`
+ * or `ingredients[2].quantity`. Products and variants are compared by name: each
+ * attempt of a save makes new ids for the new ones, so a write that arrived late
+ * has other ids than the last plan.
+ *
+ * @param {Plan} plan
+ * @param {Record<string, unknown>[][]} results the rows of READ_BACK
+ * @returns {string[]}
+ */
+export function differences(plan, [recipes, lines]) {
+  const fields = Object.entries(recipeColumns(plan.recipe))
+    .filter(([column, value]) => recipes[0]?.[column] !== value)
+    .map(([column]) => column);
+
+  // With a line too many or too few, a comparison line by line says nothing.
+  if (lines.length !== plan.recipe.lines.length) {
+    return [...fields, "ingredients"];
+  }
+
+  plan.recipe.lines.forEach((line, index) => {
+    const saved = lines[index];
+    /** @type {[field: string, expected: unknown, saved: unknown][]} */
+    const values = [
+      ["position", index, saved.position],
+      ["quantity", line.quantity, saved.quantity],
+      ["unit", line.unit, saved.unit],
+      ["unit", line.unitWord, saved.unit_word],
+      ["product", plan.names[index]?.product ?? null, saved.product],
+      ["variant", plan.names[index]?.variant ?? null, saved.variant],
+      ["text", line.label, saved.label],
+      ["note", line.note, saved.note],
+    ];
+    for (const [field, expected, value] of values) {
+      if (value !== expected) fields.push(`ingredients[${index + 1}].${field}`);
+    }
+  });
+  // The measure and the free word are one field of the file.
+  return [...new Set(fields)];
+}
+
+/**
+ * The recipe as a save writes it, and what is new, for the terminal.
+ *
+ * @param {Plan} plan
+ * @returns {string}
+ */
+export function formatRecipe({ recipe, newProducts, newVariants, names }) {
+  const productIds = new Set(newProducts.map(({ id }) => id));
+  const variantIds = new Set(newVariants.map(({ id }) => id));
+
+  /** @type {Map<string, string>} the names of the new variants, by id */
+  const variantNames = new Map();
+  const ingredients = recipe.lines.map((line, index) => {
+    const found = names[index];
+    const item = found
+      ? itemName(found.product, found.variant)
+      : (line.label ?? "");
+    const marks = [];
+    if (!found) marks.push("plain text");
+    if (line.productId !== null && productIds.has(line.productId)) {
+      marks.push("new product");
+    }
+    if (line.variantId !== null && variantIds.has(line.variantId)) {
+      marks.push("new variant");
+      variantNames.set(line.variantId, item);
+    }
+    const parts = [quantityText(line, 1), item, line.note].filter(
+      (part) => part !== null,
+    );
+    const mark = marks.length > 0 ? ` (${marks.join(", ")})` : "";
+    return `${index + 1}. ${parts.map(printable).join(" | ")}${mark}`;
+  });
+
+  const created = [
+    ...newProducts.map(({ name }) => `- Product: ${printable(name)}`),
+    // resolveRecipe makes sure that a line uses each new variant.
+    ...newVariants.map(
+      ({ id, name }) => `- Variant: ${printable(variantNames.get(id) ?? name)}`,
+    ),
+  ];
+
+  return [
+    `${printable(recipe.name)}\n/recettes/${printable(recipe.slug)} (draft)`,
+    part("Ingredients", ingredients, "none"),
+    part(
+      "Steps",
+      recipe.steps.map((step, index) => `${index + 1}. ${printable(step)}`),
+      "none",
+    ),
+    part("To create", created, "nothing"),
+  ].join("\n\n");
+}
+
+/**
+ * @param {string} title
+ * @param {string[]} rows
+ * @param {string} empty
+ */
+function part(title, rows, empty) {
+  return rows.length === 0 ? `${title}: ${empty}` : [title, ...rows].join("\n");
+}
+
+/**
+ * What the database holds, as one JSON object with no ids. Each product and
+ * each recipe is on a line of its own, so that a large catalog can be read.
+ *
+ * @param {{ place: string, where: string, state: State, unitWords: string[] }} catalog
+ *   `place` is the word of `--to`, and `where` its text for a person
+ * @returns {string}
+ */
+export function formatCatalog({ place, where, state, unitWords }) {
+  const products = state.products.map(({ name, variants }) => ({
+    name,
+    variants: variants.map((variant) => variant.name),
+  }));
+  const recipes = state.recipes.map(({ name, slug }) => ({ name, slug }));
+  return [
+    "{",
+    `"place": ${json(place)},`,
+    `"where": ${json(where)},`,
+    `"products": ${jsonLines(products)},`,
+    `"recipes": ${jsonLines(recipes)},`,
+    `"unitWords": ${json(unitWords)}`,
+    "}",
+  ].join("\n");
+}
+
+/** @param {unknown[]} rows */
+function jsonLines(rows) {
+  return rows.length === 0 ? "[]" : `[\n${rows.map(json).join(",\n")}\n]`;
 }

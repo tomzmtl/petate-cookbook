@@ -1,8 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { applyD1Migrations } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
+  differences,
+  formatCatalog,
+  formatRecipe,
   printable,
+  READ_BACK,
   readRecipeFile,
   resolveRecipe,
+  saveStatements,
 } from "../../scripts/lib/recipe-file.mjs";
 
 type Json = Record<string, unknown>;
@@ -640,5 +647,347 @@ describe("printable", () => {
     const text = printable(JSON.stringify(value));
     expect(text).not.toMatch(/[\p{Cc}\p{Cf}]/u);
     expect(JSON.parse(text)).toBe(value);
+  });
+});
+
+const NOW = Date.UTC(2026, 11, 24, 12, 0, 0);
+const ID = "recette-1";
+const NEW = { id: ID, now: NOW };
+const EMPTY = { products: [], recipes: [] };
+
+/** The rows of the statements, as [table, { column: SQL text }]. */
+function rowsOf(statements: string[]) {
+  return statements.map((statement) => {
+    const parts = /^INSERT INTO "(\w+)" \((.*?)\) VALUES \((.*)\)$/s.exec(
+      statement,
+    );
+    if (!parts) throw new Error(`not an INSERT of one row: ${statement}`);
+    // No value of these tests has a comma and a space.
+    const values = parts[3].split(", ");
+    const columns = parts[2].split(", ").map((one) => one.slice(1, -1));
+    return [
+      parts[1],
+      Object.fromEntries(columns.map((column, i) => [column, values[i]])),
+    ] as const;
+  });
+}
+
+function rowsIn(table: string, statements: string[]) {
+  return rowsOf(statements)
+    .filter(([name]) => name === table)
+    .map(([, row]) => row);
+}
+
+describe("saveStatements", () => {
+  it("writes the example of the spec", () => {
+    const plan = resolve(example());
+    const pois = plan.newProducts[0].id;
+    const noix = plan.newVariants[0].id;
+    const statements = saveStatements(plan, STATE, NEW);
+
+    const lineIds = statements
+      .slice(3)
+      .map((one) => /VALUES \('([0-9a-f-]{36})'/.exec(one)?.[1]);
+    expect(new Set(lineIds).size).toBe(3);
+    expect(lineIds).not.toContain(undefined);
+
+    const line =
+      'INSERT INTO "recipe_ingredients" ("id", "recipe_id", "position", "quantity", "unit", "unit_word", "product_id", "variant_id", "label", "note") VALUES';
+    expect(statements).toEqual([
+      `INSERT INTO "products" ("id", "name", "unique_key", "name_key", "position", "created_at", "updated_at") VALUES ('${pois}', 'Pois cassés', 'pois cassés', 'pois casses', 'a4', ${NOW}, ${NOW})`,
+      `INSERT INTO "product_variants" ("id", "product_id", "name", "unique_key", "name_key", "position", "created_at", "updated_at") VALUES ('${noix}', 'p-huile', 'noix', 'noix', 'noix', 1, ${NOW}, ${NOW})`,
+      `INSERT INTO "recipes" ("id", "slug", "name", "name_key", "draft", "steps", "created_at", "updated_at") VALUES ('${ID}', 'soupe-aux-pois', 'Soupe aux pois', 'soupe aux pois', 1, '["Rincer les pois.","Cuire 1 h à feu doux."]', ${NOW}, ${NOW})`,
+      `${line} ('${lineIds[0]}', '${ID}', 0, 1.5, 'cup', NULL, '${pois}', NULL, NULL, 'rincés')`,
+      `${line} ('${lineIds[1]}', '${ID}', 1, 1, 'tbsp', NULL, 'p-huile', '${noix}', NULL, NULL)`,
+      `${line} ('${lineIds[2]}', '${ID}', 2, NULL, NULL, NULL, NULL, NULL, 'Eau', NULL)`,
+    ]);
+  });
+
+  it("puts two new products after the last one, in the order of `create`", () => {
+    const lines = [{ product: "Thé" }, { product: "Cumin" }];
+    const state = {
+      // Not in the store order, which is byte by byte: "Zz" < "a0" < "a3".
+      products: ["a3", "Zz", "a0"].map((position) => ({
+        id: position,
+        name: `Produit ${position}`,
+        position,
+        variants: [],
+      })),
+      recipes: [],
+    };
+    const plan = resolve(example({ create: lines, ingredients: lines }), state);
+    const rows = rowsIn("products", saveStatements(plan, state, NEW));
+    expect(rows.map((row) => [row.name, row.position])).toEqual([
+      ["'Thé'", "'a4'"],
+      ["'Cumin'", "'a5'"],
+    ]);
+  });
+
+  it("starts the store order of an empty catalog", () => {
+    const lines = [{ product: "Thé", variant: "vert" }, { product: "Cumin" }];
+    const plan = resolve(example({ create: lines, ingredients: lines }), EMPTY);
+    const statements = saveStatements(plan, EMPTY, NEW);
+    expect(rowsIn("products", statements).map((row) => row.position)).toEqual([
+      "'a0'",
+      "'a1'",
+    ]);
+    expect(rowsIn("product_variants", statements)).toMatchObject([
+      { product_id: `'${plan.newProducts[0].id}'`, position: "0" },
+    ]);
+  });
+
+  it("puts two new variants after the highest position of their product", () => {
+    const state = {
+      products: [
+        {
+          id: "p-huile",
+          name: "Huile",
+          position: "a0",
+          variants: [
+            { id: "v1", name: "olive", position: 4 },
+            { id: "v2", name: "colza", position: 2 },
+          ],
+        },
+      ],
+      recipes: [],
+    };
+    const lines = ["noix", "lin"].map((variant) => ({
+      product: "Huile",
+      variant,
+    }));
+    const plan = resolve(example({ create: lines, ingredients: lines }), state);
+    const rows = rowsIn("product_variants", saveStatements(plan, state, NEW));
+    expect(rows.map((row) => [row.name, row.position])).toEqual([
+      ["'noix'", "5"],
+      ["'lin'", "6"],
+    ]);
+  });
+
+  it("writes one row, a draft, for a recipe with nothing in it", () => {
+    const plan = resolve(example({ create: [], ingredients: [], steps: [] }));
+    const rows = rowsOf(saveStatements(plan, STATE, NEW));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject(["recipes", { draft: "1", steps: "'[]'" }]);
+  });
+});
+
+describe("a save that is read back", () => {
+  beforeEach(async () => {
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+    await run([
+      "DELETE FROM recipes",
+      "DELETE FROM product_variants",
+      "DELETE FROM products",
+    ]);
+  });
+
+  const run = async (statements: string[]) => {
+    const results = await env.DB.batch<Record<string, unknown>>(
+      statements.map((sql) => env.DB.prepare(sql)),
+    );
+    return results.map((result) => result.results);
+  };
+
+  /** All kinds of values, and an apostrophe. */
+  const full = () =>
+    example({
+      name: "Soupe d'hiver; -- l’autre",
+      slug: "soupe-hiver",
+      create: [
+        { product: "Pois cassés" },
+        { product: "Huile", variant: "noix" },
+      ],
+      ingredients: [
+        { quantity: "⅓", unit: "tasse", product: "Pois cassés", note: "secs" },
+        { quantity: 2, unit: "gousse", product: "Huile", variant: "noix" },
+        { text: "Eau" },
+      ],
+    });
+
+  /** The plan of a saved recipe, after these changes of the database. */
+  async function saved(...changes: string[]) {
+    const plan = resolve(full(), EMPTY);
+    await run([...saveStatements(plan, EMPTY, NEW), ...changes]);
+    return plan;
+  }
+
+  const ofLine = (position: number, change: string) =>
+    `UPDATE recipe_ingredients SET ${change} WHERE position = ${position}`;
+
+  it("is equal", async () => {
+    const plan = await saved();
+    expect(differences(plan, await run(READ_BACK(ID)))).toEqual([]);
+  });
+
+  it("is equal with other ids for the new products", async () => {
+    await saved();
+    const later = resolve(full(), EMPTY);
+    expect(differences(later, await run(READ_BACK(ID)))).toEqual([]);
+  });
+
+  it("only reads, and only the recipe with this id", async () => {
+    const plan = await saved();
+    const statements = READ_BACK("l'autre");
+    for (const statement of statements) expect(statement).toMatch(/^SELECT /);
+    expect(await run(statements)).toEqual([[], []]);
+    expect(differences(plan, [[], []])).not.toEqual([]);
+  });
+
+  it.each([
+    ["name", "UPDATE recipes SET name = 'Autre'"],
+    ["name_key", "UPDATE recipes SET name_key = 'autre'"],
+    ["slug", "UPDATE recipes SET slug = 'autre'"],
+    ["draft", "UPDATE recipes SET draft = 0"],
+    ["steps", "UPDATE recipes SET steps = '[]'"],
+    ["ingredients", "DELETE FROM recipe_ingredients WHERE position = 1"],
+    ["ingredients[3].position", ofLine(2, "position = 7")],
+    ["ingredients[1].quantity", ofLine(0, "quantity = 0.33")],
+    ["ingredients[1].unit", ofLine(0, "unit = 'g'")],
+    ["ingredients[1].unit", ofLine(0, "unit = NULL, unit_word = 'tasse'")],
+    ["ingredients[2].unit", ofLine(1, "unit_word = 'gousses'")],
+    [
+      "ingredients[2].product",
+      "UPDATE products SET name = 'Gras' WHERE name = 'Huile'",
+    ],
+    ["ingredients[2].variant", "UPDATE product_variants SET name = 'lin'"],
+    ["ingredients[2].variant", ofLine(1, "variant_id = NULL")],
+    ["ingredients[3].text", ofLine(2, "label = 'eau'")],
+    ["ingredients[1].note", ofLine(0, "note = NULL")],
+  ])("names the field that is different: %s (%s)", async (field, change) => {
+    const plan = await saved(change);
+    expect(differences(plan, await run(READ_BACK(ID)))).toEqual([field]);
+  });
+
+  it("names each field that is different", async () => {
+    const plan = await saved(
+      "UPDATE recipes SET name = 'Autre', steps = '[]'",
+      ofLine(2, "note = 'froide'"),
+    );
+    expect(differences(plan, await run(READ_BACK(ID)))).toEqual([
+      "name",
+      "steps",
+      "ingredients[3].note",
+    ]);
+  });
+});
+
+describe("formatRecipe", () => {
+  it("prints the example of the spec", () => {
+    expect(formatRecipe(resolve(example()))).toBe(`Soupe aux pois
+/recettes/soupe-aux-pois (draft)
+
+Ingredients
+1. 1 ½ tasse | Pois cassés | rincés (new product)
+2. 1 c. à soupe | Huile · noix (new variant)
+3. Eau (plain text)
+
+Steps
+1. Rincer les pois.
+2. Cuire 1 h à feu doux.
+
+To create
+- Product: Pois cassés
+- Variant: Huile · noix`);
+  });
+
+  it("says when there is nothing", () => {
+    const plan = resolve(example({ create: [], ingredients: [], steps: [] }));
+    expect(formatRecipe(plan)).toBe(`Soupe aux pois
+/recettes/soupe-aux-pois (draft)
+
+Ingredients: none
+
+Steps: none
+
+To create: nothing`);
+  });
+
+  it("marks a new variant of a new product as both", () => {
+    const lines = [{ product: "Thé", variant: "vert" }, { product: "Crème" }];
+    const text = formatRecipe(
+      resolve(example({ create: lines, ingredients: lines })),
+    );
+    expect(text).toContain("1. Thé · vert (new product, new variant)\n");
+    expect(text).toContain("2. Crème\n");
+    expect(text).toContain("- Product: Thé\n- Variant: Thé · vert");
+  });
+
+  it("prints no control character of the database", () => {
+    const state = {
+      products: [
+        { id: "p", name: "Sel\u001b[31m", position: "a0", variants: [] },
+      ],
+      recipes: [],
+    };
+    const lines = [{ product: "x" }];
+    const plan = resolve(example({ create: lines, ingredients: lines }), state);
+    plan.names = [{ product: state.products[0].name, variant: null }];
+    const text = formatRecipe(plan);
+    expect(text).toContain("Sel\\u001b[31m");
+    expect(text).not.toContain("\u001b");
+  });
+});
+
+describe("formatCatalog", () => {
+  const catalog = {
+    place: "sandbox",
+    where: "the sandbox (.wrangler/state)",
+    state: STATE,
+    unitWords: ["gousse", "pincée"],
+  };
+
+  it("prints JSON with the names, and no ids", () => {
+    expect(JSON.parse(formatCatalog(catalog))).toEqual({
+      place: "sandbox",
+      where: "the sandbox (.wrangler/state)",
+      products: [
+        { name: "Huile", variants: ["olive"] },
+        { name: "Crème", variants: [] },
+        { name: "Pâte", variants: [] },
+        { name: "Bouquet d’herbes", variants: [] },
+      ],
+      recipes: [{ name: "Crêpes dorées", slug: "crepes-dorees" }],
+      unitWords: ["gousse", "pincée"],
+    });
+  });
+
+  it("has one line for each product and each recipe", () => {
+    const lines = formatCatalog(catalog).split("\n");
+    expect(lines).toContain('{"name":"Huile","variants":["olive"]},');
+    expect(lines).toContain('{"name":"Crêpes dorées","slug":"crepes-dorees"}');
+  });
+
+  it("is JSON for an empty database", () => {
+    const text = formatCatalog({ ...catalog, state: EMPTY, unitWords: [] });
+    expect(JSON.parse(text)).toMatchObject({
+      products: [],
+      recipes: [],
+      unitWords: [],
+    });
+  });
+
+  it("prints no control character, and keeps the values", () => {
+    const name = 'a\u001b\u009b\u202e"\n';
+    const text = formatCatalog({
+      ...catalog,
+      state: {
+        products: [
+          {
+            id: "p",
+            name,
+            position: "a0",
+            variants: [{ id: "v", name, position: 0 }],
+          },
+        ],
+        recipes: [{ id: "r", name, slug: "a" }],
+      },
+      unitWords: [name],
+    });
+    expect(text.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+    expect(JSON.parse(text)).toMatchObject({
+      products: [{ name, variants: [name] }],
+      recipes: [{ name }],
+      unitWords: [name],
+    });
   });
 });
