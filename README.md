@@ -12,7 +12,7 @@ A personal cookbook and shopping list, used from a kitchen iPad and a phone. Rec
 
 ## Specs and agent instructions
 
-The specs (`spec/`), the agent instructions (`CLAUDE.md`) and the project's agent skills (`.claude/skills/`) aren't published: this repo is public, so they're gitignored here and kept in the owner's private documentation repository. Before working on the project, get them from the owner and copy them into the clone at the same paths. `spec/capability-map.md` then says which modules are built and what comes next, and `CLAUDE.md` describes the workflow and the gotchas.
+The specs (`spec/`), the agent instructions (`CLAUDE.md`) and the project's agent skills (`.claude/skills/`) aren't published: this repo is public, so they're gitignored here and kept in the owner's private documentation repository. Before working on the project, get them from the owner and copy them into the clone at the same paths. `spec/capability-map.md` then says which modules are built and what comes next, and `CLAUDE.md` describes the workflow and the gotchas. One skill is the exception: `.claude/skills/recette/` is public (see "Adding a recipe with Claude Code"); each other skill is private.
 
 ## Code map
 
@@ -30,9 +30,10 @@ src/fonts/         The font files, which the site serves itself, and their licen
 docs/              design-system.md: the source for the look, with each token and each component
 migrations/        D1 migrations, applied in order: the only source of the schema, locally and in production
 public/            Static files, served before the Worker; each must be listed in scripts/lib/public-assets.mjs
-scripts/           The owner's command-line scripts (dev servers, local migrations, sandbox data, import, push, set-password, CPU check) and the deploy's checks
-scripts/lib/       What those scripts share; the import's and the push's rules are pure functions, tested in tests/unit/
-tests/             unit/ and integration/ (Vitest in workerd, real local D1), e2e/ (Playwright, WebKit), scripts/ (Node)
+scripts/           The owner's command-line scripts (dev servers, local migrations, sandbox data, import, push, set-password, CPU check), the deploy's checks, and recette.mjs, which only Claude Code runs, for the skill /recette
+scripts/lib/       What those scripts share; the import's and the push's rules, and those of a recipe file (recipe-file.mjs), are pure functions, tested in tests/unit/
+tests/             unit/ and integration/ (Vitest in workerd, real local D1), e2e/ (Playwright, WebKit), scripts/ (Node). support/recettes/ has made-up sources to try the skill /recette by hand
+.claude/skills/recette/  The Claude Code skill /recette: the instructions to add a recipe from any source
 ```
 
 ## Local setup
@@ -115,6 +116,20 @@ Both take another snapshot folder as an argument. Each one prints a report (merg
 
 - Bad data in the snapshot, such as a product without a name or an empty product list, stops the import before it changes anything. Correct the item in apisserie and take a new snapshot; don't edit the files.
 - The import refuses when the catalog already has a product. `npm run import:catalog -- --replace` deletes every product, variant and list entry first, and saves the earlier rows as SQL in `data/backup/`.
+
+## Adding a recipe with Claude Code
+
+In Claude Code, opened in this folder, `/recette <source>` adds a recipe. The source is the address of a web page or a video, a file, a pasted text or an image, in English or in French.
+
+1. Claude reads the source and writes the recipe again in simple French, with the products of the catalog.
+2. It shows the full recipe in one message, with its questions and the place where it will save. Nothing is written in a database before your yes.
+3. After the yes, it saves the recipe, always as a draft, with the new products that you accepted, and gives the link to the editor. It never changes a recipe that exists.
+
+Each saved recipe also stays as a file in `data/recettes/`, which git ignores. `/recette data/recettes/<slug>.json` uses such a file again.
+
+The recipes go into the local data while `scripts/db-push.mjs` exists, because production is then a copy of it. When that script is gone, they go into production. For a try with test data, use `/recette --to sandbox <source>`.
+
+It can run beside `npm run dev`. Claude runs `scripts/recette.mjs` itself: nobody runs it by hand. The instructions are in `.claude/skills/recette/SKILL.md`.
 
 ## Pushing the local data to production
 

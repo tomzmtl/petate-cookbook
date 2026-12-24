@@ -29,7 +29,11 @@ npm-debug.log*
 /CLAUDE.md
 /spec/
 /tasks/
-/.claude/skills/
+
+# agent skills: `recette` is public, and each other skill is private. The star is
+# necessary: git can't include a folder again below a folder that is ignored
+/.claude/skills/*
+!/.claude/skills/recette/
 
 # claude code agent worktrees (copies of the repo, never commit)
 /.claude/worktrees/
