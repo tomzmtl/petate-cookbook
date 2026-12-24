@@ -10,8 +10,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline/promises";
-import { Writable } from "node:stream";
 import { passphraseProblem } from "../src/lib/server/auth/passphrase.ts";
 import {
   DEFAULT_ITERATIONS,
@@ -22,6 +20,7 @@ import {
   generatePassphrase,
   parseWordList,
 } from "./lib/generate-passphrase.mjs";
+import { askHidden } from "./lib/hidden-input.mjs";
 
 const KEY = "OWNER_PASSWORD_HASH";
 const DEV_VARS = ".dev.vars";
@@ -66,7 +65,7 @@ async function askTwice() {
   console.log(
     "Tip: add --generate to get six random words; a phrase you make up is easier to guess.",
   );
-  const [first, second] = await askHidden([
+  const [first, second] = await askOrFail([
     "Passphrase (at least 5 randomly chosen words, 25 characters): ",
     "Same passphrase again: ",
   ]);
@@ -92,42 +91,20 @@ async function generateAndConfirm() {
     `\nYour new passphrase (it is shown only this once):\n\n    ${passphrase}\n\n` +
       "Save it in your password manager or write it down, then clear this terminal.\n",
   );
-  const [typed] = await askHidden(["Type it to confirm you have it: "]);
+  const [typed] = await askOrFail(["Type it to confirm you have it: "]);
   if (typed !== passphrase) {
     fail("That doesn't match the passphrase above. Nothing was written.");
   }
   return passphrase;
 }
 
-/** Reads one line per prompt without echoing what's typed. */
-async function askHidden(prompts) {
-  let muted = false;
-  const output = new Writable({
-    write(chunk, encoding, done) {
-      if (!muted) process.stdout.write(chunk, encoding);
-      done();
-    },
-  });
-  const rl = createInterface({
-    input: process.stdin,
-    output,
-    terminal: process.stdin.isTTY,
-  });
-  // The line iterator buffers input, so piped lines aren't lost between prompts.
-  const lines = rl[Symbol.asyncIterator]();
-  const answers = [];
-  for (const prompt of prompts) {
-    process.stdout.write(prompt);
-    muted = true;
-    const { value, done } = await lines.next();
-    muted = false;
-    process.stdout.write("\n");
-    if (done) fail("No input. Nothing was written.");
-    // A stray space typed here would end up in the hash, and the owner would
-    // never type it again on the iPad.
-    answers.push(value.trim());
-  }
-  rl.close();
+/** The hidden answers, one per prompt. Stops the script when the input ends. */
+async function askOrFail(prompts) {
+  // askHidden drops the spaces around each answer. A stray space typed here
+  // would end up in the hash, and the owner would never type it again on the
+  // iPad.
+  const answers = await askHidden(prompts);
+  if (answers === null) fail("No input. Nothing was written.");
   return answers;
 }
 
