@@ -26,8 +26,8 @@ const LINES: [once: string, twice: string][] = [
   ["5,4 oz · Fromage fictif · râpé", "10,8 oz · Fromage fictif · râpé"],
   ["⅛ c. à thé · Muscade fictive", "¼ c. à thé · Muscade fictive"],
   [
-    "¾ c. à soupe · Huile fictive · noisette",
-    "1 ½ c. à soupe · Huile fictive · noisette",
+    "¾ c. à table · Huile fictive · noisette",
+    "1 ½ c. à table · Huile fictive · noisette",
   ],
   ["1 ½ tasse · Riz fictif", "3 tasses · Riz fictif"],
   ["2 tasses · Lentilles fictives", "4 tasses · Lentilles fictives"],

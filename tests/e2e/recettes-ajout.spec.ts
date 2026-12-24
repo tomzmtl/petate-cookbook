@@ -290,7 +290,7 @@ test.describe("ajouter à la liste", () => {
     await expect
       .poll(async () => await entries(page.request))
       .toMatchObject([{ recipes: [{ name: "Assiette fictive" }] }]);
-    await expect(line(page, "Miel fictif")).toContainText("4 c. à soupe");
+    await expect(line(page, "Miel fictif")).toContainText("4 c. à table");
   });
 
   test("shows a tap at once, and sends the taps one after the other", async ({

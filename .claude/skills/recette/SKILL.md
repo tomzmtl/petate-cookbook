@@ -131,7 +131,7 @@ Follow "The content", "The steps", "The ingredients" and "The products" below. W
   ],
   "ingredients": [
     { "quantity": "1 1/2", "unit": "tasse", "product": "Pois cassés", "note": "rincés" },
-    { "quantity": 1, "unit": "c. à soupe", "product": "Huile", "variant": "noix" },
+    { "quantity": 1, "unit": "c. à table", "product": "Huile", "variant": "noix" },
     { "text": "Eau" }
   ],
   "steps": ["Rincer les pois.", "Cuire 1 h à feu doux."]
@@ -255,14 +255,15 @@ The file in `data/recettes/` stays. Git ignores it.
 
 - One line for each ingredient, in the order of the source. There are no groups: when it matters, the note says "pour la sauce".
 - **The measures of the source stay.** "2 cups" becomes "2 tasses", and "200 g" stays "200 g". Never convert between a weight and a volume, or between metric and imperial measures.
-- The cookbook has nine measures. Write each one exactly like this in `unit`, because another spelling becomes a free word: `g`, `kg`, `ml`, `l`, `lb`, `oz`, `c. à thé`, `c. à soupe`, `tasse`. `oz` is a weight.
+- The cookbook has nine measures. Write each one exactly like this in `unit`, because another spelling becomes a free word: `g`, `kg`, `ml`, `l`, `lb`, `oz`, `c. à thé`, `c. à table`, `tasse`. `oz` is a weight.
+- The short forms are Canadian: "ctb", "c. à s.", "c. à soupe" and "tbsp" are `c. à table`, and "ct", "c. à c." and "tsp" are `c. à thé`. In a French source, "t" after a number is `tasse`. When a short form can be two measures, ask.
 - Convert only the measures of this list, which is complete. The cookbook does not have them, and the result is exact:
 
   | The source | The recipe |
   | --- | --- |
   | 1 cl | 10 ml |
   | 1 dl | 100 ml |
-  | 1 US fl oz | 2 c. à soupe |
+  | 1 US fl oz | 2 c. à table |
   | 1 US pint | 2 tasses |
   | 1 US quart | 4 tasses |
   | 1 US gallon | 16 tasses |
@@ -272,6 +273,7 @@ The file in `data/recettes/` stays. Git ignores it.
 - Another unit is a free word in the singular: "gousse", "pincée", "boîte". Use the word of `unitWords` when it has the same one. The size of a can goes in the note: "796 ml".
 - When the source gives two measures for one ingredient, use the first one.
 - For a range ("2 à 3 gousses"), use the smaller number, and say it in the message.
+- An ingredient that is only in the steps, such as the oil of the pan, also gets a line, with no quantity: "Huile", with the note "pour la cuisson". Say it in the message.
 - The preparation goes in the note: "en dés", "facultatif".
 
 ## The products

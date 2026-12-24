@@ -7,6 +7,8 @@ export interface Measure {
   code: string;
   singular: string;
   plural: string;
+  /** Another name, read when typed and never shown. */
+  alias?: string;
   /** Shown as "1,5", as a scale reads. The others are shown as "1 ½". */
   decimals: boolean;
 }
@@ -26,8 +28,9 @@ export const MEASURES: readonly Measure[] = [
   },
   {
     code: "tbsp",
-    singular: "c. à soupe",
-    plural: "c. à soupe",
+    singular: "c. à table",
+    plural: "c. à table",
+    alias: "c. à soupe",
     decimals: false,
   },
   { code: "cup", singular: "tasse", plural: "tasses", decimals: false },

@@ -51,8 +51,8 @@ export function readUnit(text: string): {
   unitWord: string | null;
 } {
   const key = unitKey(text);
-  const measure = MEASURES.find(({ code, singular, plural }) =>
-    [code, singular, plural].some((one) => unitKey(one) === key),
+  const measure = MEASURES.find(({ code, singular, plural, alias = code }) =>
+    [code, singular, plural, alias].some((one) => unitKey(one) === key),
   );
   if (measure) return { unit: measure.code, unitWord: null };
   return { unit: null, unitWord: cleanName(text) || null };

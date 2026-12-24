@@ -27,7 +27,7 @@ const example = (changes: Json = {}): Json => ({
       product: "Pois cassés",
       note: "rincés",
     },
-    { quantity: 1, unit: "c. à soupe", product: "Huile", variant: "noix" },
+    { quantity: 1, unit: "c. à table", product: "Huile", variant: "noix" },
     { text: "Eau" },
   ],
   steps: ["Rincer les pois.", "Cuire 1 h à feu doux."],
@@ -889,7 +889,7 @@ describe("formatRecipe", () => {
 
 Ingredients
 1. 1 ½ tasse | Pois cassés | rincés (new product)
-2. 1 c. à soupe | Huile · noix (new variant)
+2. 1 c. à table | Huile · noix (new variant)
 3. Eau (plain text)
 
 Steps

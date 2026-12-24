@@ -90,7 +90,8 @@ describe("readUnit", () => {
     ["c. à thé", "tsp"],
     ["c. a the", "tsp"],
     ["c.à thé", "tsp"],
-    ["C À SOUPE", "tbsp"],
+    ["c. à table", "tbsp"],
+    ["C À SOUPE", "tbsp"], // the other name of the same spoon
     ["TBSP", "tbsp"],
     ["KG", "kg"],
     ["g.", "g"],

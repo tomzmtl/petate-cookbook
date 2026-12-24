@@ -89,7 +89,7 @@ describe("quantityText", () => {
     [2, "lb", "2 lb"],
     [2.5, "oz", "2 ½ oz"],
     [3, "tsp", "3 c. à thé"],
-    [1.5, "tbsp", "1 ½ c. à soupe"],
+    [1.5, "tbsp", "1 ½ c. à table"],
     [0.5, "cup", "½ tasse"],
     [1.5, "cup", "1 ½ tasse"],
     [1.75, "cup", "1 ¾ tasse"],
