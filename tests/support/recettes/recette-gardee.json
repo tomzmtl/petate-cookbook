@@ -1,0 +1,22 @@
+{
+  "name": "Navets fictifs au miel",
+  "slug": "navets-fictifs-au-miel",
+  "create": [],
+  "ingredients": [
+    { "quantity": 4, "product": "Navet fictif", "note": "en quartiers" },
+    { "quantity": "1 1/2", "unit": "c. à soupe", "product": "Miel fictif" },
+    {
+      "quantity": 1,
+      "unit": "c. à soupe",
+      "product": "Huile fictive",
+      "variant": "noisette"
+    },
+    { "quantity": 1, "unit": "pincée", "product": "Sel fictif" },
+    { "quantity": "1/2", "unit": "tasse", "text": "Eau" }
+  ],
+  "steps": [
+    "Mettre les navets, le miel, l’huile, le sel et l’eau dans une poêle.",
+    "Couvrir et cuire 15 min à feu moyen, jusqu’à ce que les navets soient tendres.",
+    "Retirer le couvercle et cuire 5 min, jusqu’à ce que le liquide soit évaporé."
+  ]
+}
