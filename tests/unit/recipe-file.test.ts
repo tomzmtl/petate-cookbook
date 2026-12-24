@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   differences,
   formatCatalog,
+  formatNewItems,
   formatRecipe,
   printable,
   READ_BACK,
@@ -925,6 +926,19 @@ To create: nothing`);
     const text = formatRecipe(plan);
     expect(text).toContain("Sel\\u001b[31m");
     expect(text).not.toContain("\u001b");
+  });
+});
+
+describe("formatNewItems", () => {
+  it("names the new products and variants under its title", () => {
+    expect(formatNewItems("Created", resolve(example()))).toBe(
+      "Created\n- Product: Pois cassés\n- Variant: Huile · noix",
+    );
+  });
+
+  it("says when nothing is new", () => {
+    const plan = resolve(example({ create: [], ingredients: [] }));
+    expect(formatNewItems("Created", plan)).toBe("Created: nothing");
   });
 });
 

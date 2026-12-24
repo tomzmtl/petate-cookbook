@@ -12,11 +12,21 @@ import { setTimeout as wait } from "node:timers/promises";
 import { compareNames } from "../src/lib/normalize.ts";
 import { readUnit } from "../src/lib/recipes/typed.ts";
 import { VARIANT_ORDER } from "../src/lib/server/catalog/positions.ts";
-import { hasDatabase, REAL, REHEARSAL, SANDBOX } from "./lib/local-db.mjs";
 import {
+  hasDatabase,
+  portInUse,
+  REAL,
+  REHEARSAL,
+  REHEARSAL_PORT,
+  SANDBOX,
+} from "./lib/local-db.mjs";
+import {
+  differences,
   formatCatalog,
+  formatNewItems,
   formatRecipe,
   printable,
+  READ_BACK,
   readRecipeFile,
   resolveRecipe,
   saveStatements,
@@ -27,30 +37,46 @@ import { query } from "./lib/wrangler.mjs";
 /**
  * @typedef {import("./lib/wrangler.mjs").Target} Target
  * @typedef {import("./lib/recipe-file.mjs").State} State
- * @typedef {{ name: string, target: Target, where: string }} Place
+ * @typedef {import("./lib/recipe-file.mjs").RecipeFile} RecipeFile
+ * @typedef {import("./lib/recipe-file.mjs").Plan} Plan
+ * @typedef {{
+ *   name: string, target: Target, where: string,
+ *   site: string, start: string | null,
+ * }} Place `name` is the word of `--to`, and `start` the command that starts
+ *   the site
  */
 
-/** @type {Place[]} `name` is the word of `--to` */
+const PRODUCTION_SITE = "https://recettes.petate.workers.dev";
+
+/** @type {Place[]} */
 const PLACES = [
   {
     name: "local",
     target: { local: REAL },
     where: `the local data (${REAL})`,
+    site: "http://localhost:4321",
+    start: "npm run dev",
   },
   {
     name: "production",
     target: "remote",
-    where: "production (https://recettes.petate.workers.dev)",
+    where: `production (${PRODUCTION_SITE})`,
+    site: PRODUCTION_SITE,
+    start: null,
   },
   {
     name: "sandbox",
     target: { local: SANDBOX },
     where: `the sandbox (${SANDBOX})`,
+    site: "http://localhost:4331",
+    start: "npm run dev:sandbox",
   },
   {
     name: "rehearsal",
     target: { local: REHEARSAL },
     where: `the rehearsal (${REHEARSAL})`,
+    site: `http://localhost:${REHEARSAL_PORT}`,
+    start: "npm run dev:rehearsal",
   },
 ];
 
@@ -63,6 +89,7 @@ const USAGE = `Usage:
 const KEPT = "data/recettes";
 const BUSY_LIMIT_MS = 10_000;
 const BUSY_PAUSE_MS = 500;
+const CHANGE_ATTEMPTS = 3;
 
 try {
   await main();
@@ -82,9 +109,14 @@ async function main() {
   const place = placeOf(to ?? defaultPlace());
 
   if (action === "catalog") return catalog(place);
-  console.log(`Place: ${place.name}, ${place.where}\n`);
-  if (action === "check") return check(place, file);
-  fail("Not saved: save is not built yet");
+  if (action === "save") return save(place, file);
+  console.log(`${placeLine(place)}\n`);
+  return check(place, file);
+}
+
+/** @param {Place} place */
+function placeLine({ name, where }) {
+  return `Place: ${name}, ${where}`;
 }
 
 /**
@@ -153,22 +185,10 @@ async function catalog(place) {
  * @param {string} path
  */
 async function check(place, path) {
-  const { bytes, value } = readJson(path);
-  const read = readRecipeFile(value);
-  if (!read.ok) return fail(read.mistakes.join("\n"));
-
+  const { bytes, file } = readRecipe(path);
   const { state } = await readDatabase(place);
-  const resolved = resolveRecipe(read.file, state);
-  if (!resolved.ok) return fail(resolved.mistakes.join("\n"));
-  const { plan } = resolved;
-  try {
-    // Only for the checks of the SQL text. The id and the time don't matter.
-    sqlFile(
-      saveStatements(plan, state, { id: crypto.randomUUID(), now: Date.now() }),
-    );
-  } catch (error) {
-    fail(`file: ${error.message}`);
-  }
+  // The id and the time of the rows don't matter here.
+  const { plan } = planSave(file, state, crypto.randomUUID());
 
   console.log(`${formatRecipe(plan)}\n`);
   const kept = `${KEPT}/${plan.recipe.slug}.json`;
@@ -188,13 +208,160 @@ function compareKept(kept, bytes) {
     : "another content, which a save replaces";
 }
 
+/**
+ * Writes the recipe as a draft, and prints one of the four results of
+ * spec/SPEC-recipe-skill.md, "The save". An error means that the recipe is not
+ * in the database.
+ *
+ * @param {Place} place
+ * @param {string} path
+ */
+async function save(place, path) {
+  let result;
+  try {
+    result = await write(place, readRecipe(path).file);
+  } catch (error) {
+    const lines = [
+      `Not saved:${error.message.includes("\n") ? "\n" : " "}${error.message.trimEnd()}`,
+      placeLine(place),
+    ];
+    if (existsSync(path)) lines.push(`The file is kept: ${path}`);
+    return fail(lines.join("\n"));
+  }
+
+  const { id, plan, fields, unread } = result;
+  if (unread) {
+    process.exitCode = 2;
+    return print(
+      [
+        "Not known",
+        `Id: ${id}`,
+        placeLine(place),
+        `The recipe can't be read after the write: ${unread.message.trimEnd()}`,
+        "Run check later. Do not save again before.",
+      ].join("\n"),
+    );
+  }
+
+  const lines = ["Saved"];
+  if (fields.length > 0) {
+    process.exitCode = 2;
+    lines[0] = "Saved, but different";
+    lines.push(`Different: ${fields.join(", ")}`);
+  }
+  lines.push(
+    `Id: ${id}`,
+    `Address: /recettes/${plan.recipe.slug}`,
+    placeLine(place),
+    `Link: ${place.site}/editeur/${id}`,
+  );
+  if (place.start && !(await portInUse(Number(new URL(place.site).port)))) {
+    lines.push(`The site does not run. To start it: ${place.start}`);
+  }
+  print(`${lines.join("\n")}\n\n${formatNewItems("Created", plan)}`);
+}
+
+/**
+ * Sends the rows as one batch, until the recipe is there. Only a read says if
+ * it is: Wrangler can report an error for a write that worked, or that arrives
+ * later. Each attempt has the same id for the recipe, so the database refuses
+ * a second one, with its full batch.
+ *
+ * Throws when the recipe is not there. `unread` is the error of the read, when
+ * nobody can know.
+ *
+ * @param {Place} place
+ * @param {RecipeFile} file
+ * @returns {Promise<{ id: string, plan: Plan, fields: string[], unread: Error | null }>}
+ */
+async function write(place, file) {
+  const id = crypto.randomUUID();
+  /** @type {Plan | null} the plan of the last write */
+  let plan = null;
+  /** @type {number | null} */
+  let busyEnd = null;
+  let changes = 0;
+
+  for (;;) {
+    const { state } = await readDatabase(place);
+    const start = Date.now();
+    /** @type {Error | null} */
+    let refused = null;
+    // Else a write of an earlier attempt arrived late.
+    if (!plan || !state.recipes.some((recipe) => recipe.id === id)) {
+      const next = planSave(file, state, id);
+      plan = next.plan;
+      try {
+        query(place.target, next.statements);
+      } catch (error) {
+        refused = error;
+      }
+    }
+
+    let results;
+    try {
+      results = await patiently(() => query(place.target, READ_BACK(id)));
+    } catch (error) {
+      return { id, plan, fields: [], unread: error };
+    }
+    if (results[0].length > 0) {
+      return { id, plan, fields: differences(plan, results), unread: null };
+    }
+
+    if (!refused) {
+      throw new Error(
+        "Wrangler reported no error, but the recipe is not in the database.",
+      );
+    }
+    if (isBusy(refused)) {
+      busyEnd ??= start + BUSY_LIMIT_MS;
+      if (Date.now() + BUSY_PAUSE_MS >= busyEnd) throw refused;
+      await wait(BUSY_PAUSE_MS);
+    } else if (/constraint failed/i.test(refused.message)) {
+      // Something changed between the read and the write.
+      changes++;
+      if (changes === CHANGE_ATTEMPTS) throw refused;
+    } else {
+      throw refused;
+    }
+  }
+}
+
+/**
+ * The rows of a save. Throws all the mistakes.
+ *
+ * @param {RecipeFile} file
+ * @param {State} state
+ * @param {string} id
+ */
+function planSave(file, state, id) {
+  const resolved = resolveRecipe(file, state);
+  if (!resolved.ok) throw new Error(resolved.mistakes.join("\n"));
+  const { plan } = resolved;
+  const statements = saveStatements(plan, state, { id, now: Date.now() });
+  try {
+    sqlFile(statements); // only for its checks of the SQL text
+  } catch (error) {
+    throw new Error(`file: ${error.message}`);
+  }
+  return { plan, statements };
+}
+
+/** @param {string} path */
+function readRecipe(path) {
+  const { bytes, value } = readJson(path);
+  const read = readRecipeFile(value);
+  if (!read.ok) throw new Error(read.mistakes.join("\n"));
+  return { bytes, file: read.file };
+}
+
 /** @param {string} path */
 function readJson(path) {
   let bytes;
   try {
     bytes = readFileSync(path);
   } catch (error) {
-    return fail(`Can't read the recipe file: ${error.message}`);
+    throw new Error(`Can't read the recipe file: ${error.message}`);
   }
   try {
     // `fatal`: a broken character must not become another one in silence.
@@ -202,7 +369,7 @@ function readJson(path) {
     return { bytes, value: JSON.parse(text) };
   } catch {
     // Without the parser's message, which quotes the file.
-    return fail("file: is not JSON in UTF-8");
+    throw new Error("file: is not JSON in UTF-8");
   }
 }
 
@@ -218,7 +385,7 @@ async function readDatabase({ name, target, where }) {
   if (target !== "remote" && !hasDatabase(target.local)) {
     const command =
       name === "sandbox" ? "\nTo make it: npm run db:migrate:sandbox" : "";
-    fail(`There is no database in ${where}.${command}`);
+    throw new Error(`There is no database in ${where}.${command}`);
   }
 
   let results;
@@ -233,7 +400,7 @@ async function readDatabase({ name, target, where }) {
     );
   } catch (error) {
     if (!error.message.includes("no such table")) throw error;
-    return fail(`The database has no tables for the recipes: ${where}.`);
+    throw new Error(`The database has no tables for the recipes: ${where}.`);
   }
 
   const [products, variants, recipes, words] = results;
@@ -281,12 +448,19 @@ function isBusy({ message }) {
 }
 
 /**
- * A message can hold text of the file, of the database or of Wrangler.
- *
  * @param {string} message
  * @returns {never}
  */
 function fail(message) {
-  console.error(message.split("\n").map(printable).join("\n"));
+  print(message, console.error);
   process.exit(1);
+}
+
+/**
+ * A message can hold text of the file, of the database or of Wrangler.
+ *
+ * @param {string} message
+ */
+function print(message, write = console.log) {
+  write(message.split("\n").map(printable).join("\n"));
 }

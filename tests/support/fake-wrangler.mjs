@@ -1,6 +1,6 @@
-// Stands in for node_modules/.bin/wrangler in the tests of db-push.mjs: real
-// SQLite, in two files. The local database is where `hasDatabase` looks for
-// it; "production" is remote.sqlite beside the temp repo. It accepts only the
+// Stands in for node_modules/.bin/wrangler in the tests of the scripts: real
+// SQLite, in files. A local database is where `hasDatabase` looks for it;
+// "production" is remote.sqlite beside the temp repo. It accepts only the
 // commands that the push may use, and exits with 1 for any other, so a
 // restore or a migration can never pass unnoticed.
 //
@@ -12,6 +12,11 @@
 //   signal       { [call]: "SIGINT" }   sends this to the script first; the
 //                command still runs, unless "fail" stops it too
 //   emptyExport  true              the export makes an empty file
+//   error        { [call]: text }  the text of a failure
+//   late         { [call]: later } this call fails, and its SQL runs directly
+//                before the call `later`: a write that arrives late
+//   local        { before, fail, error, late }   the same for the calls to a
+//                local database, which have a count of their own
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -23,6 +28,7 @@ export const REMOTE_FILE = "../remote.sqlite";
 export const PLAN_FILE = "../fake-wrangler.json";
 export const BOOKMARK = "00000001-00000002-00000003-made-up";
 export const COUNT_FILE = "../remote-calls";
+export const LOCAL_COUNT_FILE = "../local-calls";
 
 /** Runs one command line; the current folder is the temp repo. */
 export function main(args) {
@@ -50,12 +56,12 @@ export function main(args) {
     flags.output &&
     only("remote", "output", "skip-confirmation")
   ) {
-    return remoteCall((plan) =>
+    return remoteCall(null, (plan) =>
       writeFileSync(flags.output, plan.emptyExport ? "" : dump()),
     );
   }
   if (command === "d1 time-travel info DB" && flags.json && only("json")) {
-    return remoteCall(() =>
+    return remoteCall(null, () =>
       console.log(JSON.stringify({ bookmark: BOOKMARK }, null, 2)),
     );
   }
@@ -86,42 +92,64 @@ function isTarget(flags) {
 
 function execute(flags, sql, show) {
   if (flags.remote) {
-    return remoteCall((_, limit) => {
+    return remoteCall(sql, (_, limit) => {
       const results = runBatch(REMOTE_FILE, sql, limit);
       if (limit === undefined) show(results);
     });
   }
   const file = join(flags["persist-to"], LOCAL_FILE);
   mkdirSync(dirname(file), { recursive: true }); // as Wrangler does
-  show(runBatch(file, sql));
+  const plan = readPlan().local ?? {};
+  countedCall({ plan, countFile: LOCAL_COUNT_FILE, file, sql }, () =>
+    show(runBatch(file, sql)),
+  );
+}
+
+function remoteCall(sql, action) {
+  const plan = readPlan();
+  countedCall({ plan, countFile: COUNT_FILE, file: REMOTE_FILE, sql }, action);
+}
+
+function readPlan() {
+  return existsSync(PLAN_FILE)
+    ? JSON.parse(readFileSync(PLAN_FILE, "utf8"))
+    : {};
 }
 
 /** Counts the call, and does what the plan says around `action`. */
-function remoteCall(action) {
-  const plan = existsSync(PLAN_FILE)
-    ? JSON.parse(readFileSync(PLAN_FILE, "utf8"))
-    : {};
+function countedCall({ plan, countFile, file, sql }, action) {
   const call =
-    1 + (existsSync(COUNT_FILE) ? Number(readFileSync(COUNT_FILE)) : 0);
-  writeFileSync(COUNT_FILE, String(call));
+    1 + (existsSync(countFile) ? Number(readFileSync(countFile)) : 0);
+  writeFileSync(countFile, String(call));
+  const failNow = () => stop(plan.error?.[call] ?? "made-up failure");
+  const lateFile = (number) => `${countFile}-late-${number}`;
 
-  const sql = plan.before?.[call];
-  if (sql) withDatabase(REMOTE_FILE, (db) => db.exec(sql));
+  if (existsSync(lateFile(call))) {
+    // The database can refuse a late write. Nobody hears of it.
+    runBatch(file, readFileSync(lateFile(call), "utf8"), undefined, () => {});
+  }
+  const before = plan.before?.[call];
+  if (before) withDatabase(file, (db) => db.exec(before));
 
   const signal = plan.signal?.[call];
   if (signal) process.kill(process.ppid, signal);
 
+  const later = plan.late?.[call];
+  if (later !== undefined) {
+    writeFileSync(lateFile(later), sql);
+    failNow();
+  }
   const failure = plan.fail?.[call];
-  if (failure === "before") stop("made-up failure");
+  if (failure === "before") failNow();
   action(plan, typeof failure === "number" ? failure : undefined);
-  if (failure !== undefined) stop("made-up failure");
+  if (failure !== undefined) failNow();
 }
 
 /**
  * All statements in one transaction, like D1's batch. With `limit`, only that
  * many run and stay: a partial import, which nobody proved impossible.
  */
-function runBatch(file, sql, limit) {
+function runBatch(file, sql, limit, onError = (error) => stop(error.message)) {
   return withDatabase(file, (db) => {
     db.exec("BEGIN");
     try {
@@ -135,7 +163,7 @@ function runBatch(file, sql, limit) {
       db.exec("COMMIT");
       return results;
     } catch (error) {
-      stop(error.message);
+      onError(error);
     }
   });
 }

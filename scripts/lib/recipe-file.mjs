@@ -696,12 +696,11 @@ export function differences(plan, [recipes, lines]) {
  * @param {Plan} plan
  * @returns {string}
  */
-export function formatRecipe({ recipe, newProducts, newVariants, names }) {
+export function formatRecipe(plan) {
+  const { recipe, newProducts, newVariants, names } = plan;
   const productIds = new Set(newProducts.map(({ id }) => id));
   const variantIds = new Set(newVariants.map(({ id }) => id));
 
-  /** @type {Map<string, string>} the names of the new variants, by id */
-  const variantNames = new Map();
   const ingredients = recipe.lines.map((line, index) => {
     const found = names[index];
     const item = found
@@ -714,7 +713,6 @@ export function formatRecipe({ recipe, newProducts, newVariants, names }) {
     }
     if (line.variantId !== null && variantIds.has(line.variantId)) {
       marks.push("new variant");
-      variantNames.set(line.variantId, item);
     }
     const parts = [quantityText(line, 1), item, line.note].filter(
       (part) => part !== null,
@@ -722,14 +720,6 @@ export function formatRecipe({ recipe, newProducts, newVariants, names }) {
     const mark = marks.length > 0 ? ` (${marks.join(", ")})` : "";
     return `${index + 1}. ${parts.map(printable).join(" | ")}${mark}`;
   });
-
-  const created = [
-    ...newProducts.map(({ name }) => `- Product: ${printable(name)}`),
-    // resolveRecipe makes sure that a line uses each new variant.
-    ...newVariants.map(
-      ({ id, name }) => `- Variant: ${printable(variantNames.get(id) ?? name)}`,
-    ),
-  ];
 
   return [
     `${printable(recipe.name)}\n/recettes/${printable(recipe.slug)} (draft)`,
@@ -739,8 +729,34 @@ export function formatRecipe({ recipe, newProducts, newVariants, names }) {
       recipe.steps.map((step, index) => `${index + 1}. ${printable(step)}`),
       "none",
     ),
-    part("To create", created, "nothing"),
+    formatNewItems("To create", plan),
   ].join("\n\n");
+}
+
+/**
+ * The new products and variants, for the terminal.
+ *
+ * @param {string} title
+ * @param {Plan} plan
+ * @returns {string}
+ */
+export function formatNewItems(
+  title,
+  { recipe, newProducts, newVariants, names },
+) {
+  const variants = newVariants.map(({ id, name }) => {
+    // resolveRecipe makes sure that a line uses each new variant.
+    const line = names[recipe.lines.findIndex((one) => one.variantId === id)];
+    return line ? itemName(line.product, line.variant) : name;
+  });
+  return part(
+    title,
+    [
+      ...newProducts.map(({ name }) => `- Product: ${printable(name)}`),
+      ...variants.map((name) => `- Variant: ${printable(name)}`),
+    ],
+    "nothing",
+  );
 }
 
 /**
