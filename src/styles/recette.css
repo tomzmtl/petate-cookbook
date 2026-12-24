@@ -247,6 +247,7 @@ html.reading {
   background: var(--color-card);
 }
 
+html.reading::before,
 html.reading .page-top,
 html.reading .card > h1,
 html.reading .heading .double {

@@ -10,10 +10,21 @@
   font-family: var(--font-text);
   line-height: 1.5;
   color: var(--color-ink);
-  /* The tablecloth. One tile of four squares, which the browser repeats: the
-     squares then fit at each height of the page. It scrolls with the page,
-     because a fixed background is slow on the iPad. */
   background-color: var(--color-cloth);
+  /* What gets the focus is not behind a bar. */
+  scroll-padding-top: calc(var(--edge-top) + var(--space-3));
+  scroll-padding-bottom: calc(var(--edge-bottom) + var(--space-3));
+}
+
+/* The tablecloth, which stays in place while the page scrolls. One tile of four
+   squares, which the browser repeats. An element of its own, and not
+   `background-attachment: fixed`, which is slow on the iPad. */
+:root::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
   background-image:
     repeating-linear-gradient(
       180deg,
@@ -26,14 +37,15 @@
       transparent var(--cloth-square) calc(var(--cloth-square) * 2)
     );
   background-size: calc(var(--cloth-square) * 2) calc(var(--cloth-square) * 2);
-  /* What gets the focus is not behind a bar. */
-  scroll-padding-top: calc(var(--edge-top) + var(--space-3));
-  scroll-padding-bottom: calc(var(--edge-bottom) + var(--space-3));
 }
 
 @media print {
   :root {
     background: none;
+  }
+
+  :root::before {
+    display: none;
   }
 }
 

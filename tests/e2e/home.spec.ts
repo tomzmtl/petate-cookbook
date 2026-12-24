@@ -45,6 +45,26 @@ test.describe("page d'accueil", () => {
     expect(cspErrors).toEqual([]);
   });
 
+  test("keeps the tablecloth in place while the page scrolls", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    // A strip at the left of the cards. The move isn't a full tile of 48 px, so
+    // a tablecloth that scrolls gives another picture.
+    const strip = () =>
+      page.screenshot({ clip: { x: 0, y: 200, width: 6, height: 300 } });
+    const before = await strip();
+
+    await page.evaluate(() => scrollTo(0, 130));
+    expect(await page.evaluate(() => scrollY)).toBe(130);
+
+    expect((await strip()).equals(before)).toBe(true);
+    const cloth = await page.evaluate(
+      () => getComputedStyle(document.documentElement, "::before").content,
+    );
+    expect(cloth).toBe('""'); // or the two strips could be equal and empty
+  });
+
   test("serves its favicons as static files", async ({ request }) => {
     for (const path of ["/favicon.svg", "/favicon.ico"]) {
       const response = await request.get(path, { maxRedirects: 0 });

@@ -142,6 +142,16 @@ function shownHeight(element: Locator): Promise<number> {
 }
 
 /** Presses Tab until the control has the focus, as a person does. */
+/** Whether the page shows the tablecloth. */
+const hasCloth = (page: Page) =>
+  page.evaluate(() => {
+    const { display, backgroundImage } = getComputedStyle(
+      document.documentElement,
+      "::before",
+    );
+    return display !== "none" && backgroundImage !== "none";
+  });
+
 async function tabTo(page: Page, control: Locator) {
   for (let presses = 0; presses < 60; presses++) {
     if (await control.evaluate((one) => one === document.activeElement)) return;
@@ -164,10 +174,7 @@ test.describe("ouvrir le mode lecture", () => {
       const name = signedIn ? "Assiette fictive" : NAME;
       await page.goto(path);
       await expectNormal(page);
-      await expect(page.locator("html")).not.toHaveCSS(
-        "background-image",
-        "none",
-      );
+      expect(await hasCloth(page)).toBe(true);
       if (signedIn) {
         await expect(
           page.getByText("Brouillon", { exact: true }),
@@ -186,7 +193,7 @@ test.describe("ouvrir le mode lecture", () => {
       await expect(title).toHaveText(name);
       await expect(double(page)).toHaveCount(1);
       // No tablecloth, and nothing of the page around the recipe.
-      await expect(page.locator("html")).toHaveCSS("background-image", "none");
+      expect(await hasCloth(page)).toBe(false);
       await expect(page.getByRole("navigation")).toHaveCount(0);
       await expect(page.getByRole("link")).toHaveCount(0);
       await expect(page.getByText("Brouillon", { exact: true })).toBeHidden();

@@ -59,7 +59,7 @@ Blue is for actions. Red is for deletions and errors. The two decorative reds, `
 
 ### The tablecloth
 
-Two CSS gradients on the page background, with squares of `--cloth-square`. It scrolls with the page: a fixed background is slow on the iPad. It does not print.
+Two CSS gradients with squares of `--cloth-square`, on `:root::before`, which fills the window behind the page. It stays in place while the page scrolls. It is not a `background-attachment: fixed`, which is slow on the iPad. It does not print.
 
 **No text and no icon directly on the tablecloth.** On its darkest square, the muted colour has only 2.7 and the pen colour 3.9. Text is always on a card or a bar. A control outside a card has the card colour as its background.
 
