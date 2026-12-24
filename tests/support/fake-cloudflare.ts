@@ -1,8 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import {
   createServer as createSite,
+  request as sendRequest,
   type IncomingHttpHeaders,
   type Server,
+  type ServerResponse,
 } from "node:http";
 import {
   createServer as createTail,
@@ -51,6 +53,11 @@ export interface CloudflareOptions {
   answer?: (request: SiteRequest) => Answer | undefined;
   /** "hold" keeps an event until `release()`, and "lost" never sends it. */
   event?: (request: SiteRequest) => Event | undefined;
+  /**
+   * The port of a real site on this computer. It then gives each answer, in
+   * place of the simulated pages. `answer` has no effect.
+   */
+  sitePort?: number;
   /** The fake tail notes SIGINT, but doesn't end. */
   ignoreSigint?: true;
 }
@@ -123,6 +130,11 @@ export async function fakeCloudflare(
     incoming.on("error", () => {}); // the command closed the request
     incoming.on("data", (chunk) => (request.body += chunk));
     incoming.on("end", async () => {
+      if (options.sitePort !== undefined) {
+        const status = await forward(request, response, options.sitePort);
+        sendEvent(request, status);
+        return;
+      }
       const answer = options.answer?.(request);
       if (answer === "never") return;
       if (answer?.wait) {
@@ -188,6 +200,33 @@ export async function fakeCloudflare(
       await Promise.all([close(siteServer), close(tailServer)]);
     },
   };
+}
+
+/**
+ * Gives a request to the real site, unchanged, and its answer back. Resolves to
+ * the status; 502 when the site doesn't answer.
+ */
+function forward(
+  { method, path, headers, body }: SiteRequest,
+  response: ServerResponse,
+  port: number,
+) {
+  return new Promise<number>((done) => {
+    const outgoing = sendRequest(
+      { host: "localhost", port, method, path, headers },
+      (answer) => {
+        const status = answer.statusCode ?? 502;
+        response.writeHead(status, answer.headers);
+        answer.pipe(response);
+        answer.on("end", () => done(status));
+      },
+    );
+    outgoing.on("error", () => {
+      response.writeHead(502).end();
+      done(502);
+    });
+    outgoing.end(body);
+  });
 }
 
 /**

@@ -19,6 +19,9 @@ const RECIPE_LIST = /recettes-ajout\.spec\.ts$/;
 const EDITOR = /editeur\.spec\.ts$/;
 const EDITOR_BUDGET = /editeur-budget\.spec\.ts$/;
 const ANY_EDITOR = /editeur.*\.spec\.ts$/;
+// Runs `cpu:check` against the site, and compares the database before and after
+// it, so no other test may use the site then.
+const CPU_CHECK = /cpu-check\.spec\.ts$/;
 // Reads a catalog made by `import:catalog`, on a server and a D1 of its own:
 // the imported list entries would be in the way of the other list tests.
 const IMPORT = /import\.spec\.ts$/;
@@ -38,7 +41,7 @@ export default defineConfig({
   projects: [
     {
       name: "ipad-webkit",
-      testIgnore: [PHONE, IMPORT, RECIPE_LIST, ANY_EDITOR],
+      testIgnore: [PHONE, IMPORT, RECIPE_LIST, ANY_EDITOR, CPU_CHECK],
       use: { ...devices["iPad (gen 6) landscape"] },
     },
     {
@@ -76,6 +79,11 @@ export default defineConfig({
       testMatch: EDITOR_BUDGET,
       dependencies: ["iphone-list-budget", "desktop-safari"],
       use: { ...devices["Desktop Safari"] },
+    },
+    {
+      name: "cpu-check",
+      testMatch: CPU_CHECK,
+      dependencies: ["ipad-recipe-list", "desktop-editor-budget"],
     },
     {
       name: "iphone-import",
