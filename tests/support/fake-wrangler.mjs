@@ -1,8 +1,9 @@
 // Stands in for node_modules/.bin/wrangler in the tests of the scripts: real
 // SQLite, in files. A local database is where `hasDatabase` looks for it;
 // "production" is remote.sqlite beside the temp repo. It accepts only the
-// commands that the push may use, and exits with 1 for any other, so a
-// restore or a migration can never pass unnoticed.
+// commands that the push, the CPU check and the skill /recette may use, and
+// exits with 1 for any other, so a restore or a migration can never pass
+// unnoticed.
 //
 // fake-wrangler.json beside the repo tells it what goes wrong. Calls to
 // production are counted from 1, over all runs of the script:

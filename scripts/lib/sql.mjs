@@ -1,5 +1,6 @@
-// Writes SQL text for the import and the push. Both make a file that Wrangler
-// applies as one batch. No Node import: the unit tests run in workerd.
+// Writes SQL text for the scripts. Wrangler applies it as one batch: the import
+// and the push give it a file, and the skill /recette gives it the statements
+// in a command. No Node import: the unit tests run in workerd.
 
 /** D1 refuses a statement of more than 100 KB. */
 const MAX_STATEMENT_BYTES = 100_000;
