@@ -20,7 +20,7 @@ import { parseArgs } from "node:util";
 import { exitCode, formatReport, judgeLine, LINES } from "./lib/cpu-rules.mjs";
 import { openHiddenInput } from "./lib/hidden-input.mjs";
 import { createObjectReader, readFigure } from "./lib/tail-events.mjs";
-import { activeVersions, openTail } from "./lib/wrangler.mjs";
+import { activeVersions, openTail, query } from "./lib/wrangler.mjs";
 
 const PRODUCTION = "https://recettes.petate.workers.dev";
 const WAITS = {
@@ -34,6 +34,13 @@ const LOOK_EVERY_MS = 25;
 const WRONG_TRIES = 3;
 const RUN_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
+// The slowest cases that are easy to find. The smallest id wins when several
+// have the same number.
+const RECIPE =
+  "SELECT r.id, r.slug FROM recipes r LEFT JOIN recipe_ingredients i ON i.recipe_id = r.id GROUP BY r.id ORDER BY COUNT(i.id) DESC, r.id LIMIT 1";
+const PRODUCT =
+  "SELECT p.id FROM products p LEFT JOIN product_variants v ON v.product_id = p.id GROUP BY p.id ORDER BY COUNT(v.id) DESC, p.id LIMIT 1";
+
 const USAGE = "Usage: node scripts/cpu-check.mjs [--after-deploy]";
 const IN_PRODUCTION = "The new version is already in production.";
 const HELP =
@@ -45,6 +52,9 @@ const HELP =
  *   sent: { item: string, status: number | null }[],
  *   problem: import("./lib/cpu-rules.mjs").Problem | null,
  * }} Requests the requests that count for one line of the report
+ * @typedef {{ path: string } | { problem: Problem }} Page where a page is, or
+ *   why it can't be measured
+ * @typedef {import("./lib/cpu-rules.mjs").Problem} Problem
  */
 
 /** @type {Requests} */
@@ -187,11 +197,11 @@ async function measure({ site, waits, input, passphrase }) {
    *
    * @param {string} item
    * @param {string} path
-   * @param {{ form?: Record<string, string>, signals?: AbortSignal[] }} [options]
+   * @param {{ form?: Record<string, string>, cookie?: string, signals?: AbortSignal[] }} [options]
    *   `form` makes it a POST; `signals` end it, besides the stop and the time
    *   limit
    */
-  async function send(item, path, { form, signals = [] } = {}) {
+  async function send(item, path, { form, cookie, signals = [] } = {}) {
     const response = await fetch(site + path, {
       redirect: "manual",
       headers: {
@@ -199,6 +209,7 @@ async function measure({ site, waits, input, passphrase }) {
         "X-Cpu-Check-Item": item,
         // The site refuses a form that comes from elsewhere.
         ...(form && { Origin: site }),
+        ...(cookie && { Cookie: cookie }),
       },
       ...(form && { method: "POST", body: new URLSearchParams(form) }),
       signal: AbortSignal.any([
@@ -222,8 +233,21 @@ async function measure({ site, waits, input, passphrase }) {
   // From here, each way out must stop the tail: it holds a live session open.
   try {
     await waitForTail({ tail, figures, send, waits });
-    lines.set("sign-in", await signIn({ send, waits, input, passphrase }));
+    const signIns = await signIn({ send, waits, input, passphrase });
+    lines.set("sign-in", signIns);
     input.close(); // also when no sign-in succeeded
+
+    const { cookie } = signIns;
+    const pages = await findPages(cookie !== null);
+    for (const line of LINES.filter(({ id }) => pages.has(id))) {
+      const page = pages.get(line.id);
+      lines.set(
+        line.id,
+        "problem" in page
+          ? { sent: [], problem: page.problem }
+          : await readPage({ line, path: page.path, cookie, send, waits }),
+      );
+    }
 
     const items = [...lines.values()].flatMap(({ sent }) =>
       sent.map(({ item }) => item),
@@ -440,7 +464,9 @@ async function waitForTail({ tail, figures, send, waits }) {
  *   session of the first success. Never print it.
  */
 async function signIn({ send, waits, input, passphrase }) {
-  const { count, status: success } = LINES.find(({ id }) => id === "sign-in");
+  const line = LINES.find(({ id }) => id === "sign-in");
+  const { count, status: success } = line;
+  sayStart(line);
   /** @type {Requests["sent"]} */
   const sent = [];
   let signedIn = false;
@@ -492,6 +518,111 @@ function readSession(response) {
     .getSetCookie()
     .find((text) => text.startsWith("session="));
   return cookie?.split(";")[0] ?? null;
+}
+
+/**
+ * Where the page of each line is, by the id of the line. All but the sign-in
+ * page need the session, and some need a row of the database.
+ *
+ * @param {boolean} signedIn
+ * @returns {Promise<Map<string, Page>>}
+ */
+async function findPages(signedIn) {
+  /** @type {Row} */
+  const noSession = { problem: { text: "no session" } };
+  const session = signedIn ? { row: {} } : noSession;
+  // Two calls: when one fails, the other still counts.
+  const recipe = signedIn ? await findRow("recipe", RECIPE) : noSession;
+  const product = signedIn ? await findRow("product", PRODUCT) : noSession;
+
+  /**
+   * @param {Row} needed
+   * @param {(row: Record<string, unknown>) => string} path
+   * @returns {Page}
+   */
+  const page = (needed, path) =>
+    "row" in needed ? { path: path(needed.row) } : needed;
+  /** @param {unknown} value */
+  const part = (value) => encodeURIComponent(String(value));
+
+  return new Map([
+    ["connexion", { path: "/connexion" }],
+    ["accueil", page(session, () => "/")],
+    ["recette", page(recipe, ({ slug }) => `/recettes/${part(slug)}`)],
+    ["liste", page(session, () => "/liste")],
+    ["inventaire", page(session, () => "/inventaire")],
+    ["produit", page(product, ({ id }) => `/inventaire/${part(id)}`)],
+    ["editeur", page(session, () => "/editeur")],
+    ["recette-editeur", page(recipe, ({ id }) => `/editeur/${part(id)}`)],
+  ]);
+}
+
+/**
+ * Reads one row of production.
+ *
+ * @typedef {{ row: Record<string, unknown> } | { problem: Problem }} Row
+ * @param {string} name
+ * @param {string} statement
+ * @returns {Promise<Row>}
+ */
+async function findRow(name, statement) {
+  let rows = null;
+  let message = "";
+  try {
+    [rows] = query("remote", [statement]);
+  } catch (error) {
+    message = error.message.trimEnd();
+  }
+  // First: Ctrl+C also ends Wrangler, and that isn't a failed read.
+  await seeSignals();
+  if (rows === null) {
+    console.error(message);
+    return { problem: { text: "the read of the database failed" } };
+  }
+  return rows.length > 0
+    ? { row: rows[0] }
+    : { problem: { text: `production has no ${name}`, empty: true } };
+}
+
+/**
+ * Sends the requests of one page, one after the other. An unexpected answer
+ * doesn't stop them, but a request with no answer does.
+ *
+ * @param {{
+ *   line: import("./lib/cpu-rules.mjs").Line,
+ *   path: string,
+ *   cookie: string | null,
+ *   send: (item: string, path: string, options: { cookie?: string }) => Promise<Response>,
+ *   waits: typeof WAITS,
+ * }} options
+ * @returns {Promise<Requests>}
+ */
+async function readPage({ line, path, cookie, send, waits }) {
+  sayStart(line);
+  // The sign-in page is read signed out, as a person sees it.
+  const options = path === "/connexion" || cookie === null ? {} : { cookie };
+  /** @type {Requests["sent"]} */
+  const sent = [];
+  for (let number = 1; number <= line.count; number++) {
+    const item = itemName(line.id, number);
+    try {
+      const { status } = await send(item, path, options);
+      sent.push({ item, status });
+    } catch (error) {
+      sent.push({ item, status: null });
+      return { sent, problem: { text: whyNoAnswer(error, waits) } };
+    }
+  }
+  return { sent, problem: null };
+}
+
+/**
+ * The run has about 170 requests: without a text, it looks blocked.
+ *
+ * @param {{ name: string }} line
+ */
+function sayStart({ name }) {
+  console.log(`Measuring ${name}…`);
 }
 
 /**

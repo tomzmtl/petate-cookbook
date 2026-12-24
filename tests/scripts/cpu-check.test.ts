@@ -1,5 +1,7 @@
 import type { ChildProcess } from "node:child_process";
-import { resolve } from "node:path";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
@@ -10,6 +12,7 @@ import {
   type CloudflareOptions,
   type FakeCloudflare,
 } from "../support/fake-cloudflare";
+import { PLAN_FILE, REMOTE_FILE } from "../support/fake-wrangler.mjs";
 import {
   makeScriptRepo,
   type RunOptions,
@@ -38,8 +41,9 @@ const NO_PASSPHRASE =
   "The CPU was not checked: there was no passphrase. To check it: npm run cpu:check";
 const IN_PRODUCTION =
   "The new version is already in production. Only the CPU check failed or did not finish.";
-// The pages have no request yet; the sign-ins are OK.
-const REPORT_END = "9 lines: 8 not measured.";
+// In a test with no `production()`, the reads of the recipe and of the product
+// fail, and the other lines are OK.
+const REPORT_END = "9 lines: 3 not measured.";
 const STOPPED = "The CPU check was stopped.";
 const HELP = "npx wrangler whoami";
 const MODES: [string, string[]][] = [
@@ -47,12 +51,71 @@ const MODES: [string, string[]][] = [
   ["after a deployment", ["--after-deploy"]],
 ];
 
+/** Rows of production: a recipe for each number, with that many ingredients. */
+function recipes(ingredients: Record<string, number>, draft = 1) {
+  return Object.entries(ingredients)
+    .map(
+      ([id, count]) =>
+        `INSERT INTO recipes (id, slug, name, name_key, draft, created_at, updated_at)
+           VALUES ('${id}', 'slug-${id}', '${id}', '${id}', ${draft}, 1, 1);` +
+        Array.from(
+          { length: count },
+          (_, i) =>
+            `INSERT INTO recipe_ingredients (id, recipe_id, position, label)
+               VALUES ('${id}-${i}', '${id}', ${i}, 'sel');`,
+        ).join(""),
+    )
+    .join("");
+}
+
+/** The same for the products, with that many variants. */
+function products(variants: Record<string, number>) {
+  return Object.entries(variants)
+    .map(
+      ([id, count]) =>
+        `INSERT INTO products (id, name, unique_key, name_key, position, created_at, updated_at)
+           VALUES ('${id}', '${id}', '${id}', '${id}', '${id}', 1, 1);` +
+        Array.from(
+          { length: count },
+          (_, i) =>
+            `INSERT INTO product_variants (id, product_id, name, unique_key, name_key, position, created_at, updated_at)
+               VALUES ('${id}-${i}', '${id}', '${i}', '${i}', '${i}', ${i}, 1, 1);`,
+        ).join(""),
+    )
+    .join("");
+}
+
+const ROWS = recipes({ r1: 1 }) + products({ p1: 1 });
+
+/** The pages with that recipe and product, in the order of the report. */
+const PAGES: [id: string, name: string, path: string][] = [
+  ["connexion", "/connexion", "/connexion"],
+  ["accueil", "/", "/"],
+  ["recette", "A recipe", "/recettes/slug-r1"],
+  ["liste", "/liste", "/liste"],
+  ["inventaire", "/inventaire", "/inventaire"],
+  ["produit", "A product", "/inventaire/p1"],
+  ["editeur", "/editeur", "/editeur"],
+  ["recette-editeur", "A saved recipe in the editor", "/editeur/r1"],
+];
+/** Whether an item is a request of this line. */
+const isOf = (id: string, item: string) => item.replace(/-\d+$/, "") === id;
+
 const repos: ScriptRepo[] = [];
 const clouds: FakeCloudflare[] = [];
 afterAll(async () => {
   for (const cloud of clouds) await cloud.close();
   repos.forEach((repo) => repo.remove());
 });
+
+/** The row of one line of the report, with the reasons under it. */
+function reportRow(output: string, name: string) {
+  const lines = output.split("\n");
+  const start = lines.findIndex((line) => line.startsWith(`${name} `));
+  expect(start, output).toBeGreaterThan(-1);
+  const next = lines.findIndex((l, i) => i > start && !l.startsWith("  "));
+  return lines.slice(start, next).join("\n");
+}
 
 interface CheckOptions extends Omit<RunOptions, "env"> {
   waits?: Partial<typeof WAITS>;
@@ -91,6 +154,29 @@ async function setUp(options?: CloudflareOptions) {
     );
   }
 
+  /** Makes the database of production, with the rows of this SQL. */
+  function production(rows = ROWS) {
+    const db = new DatabaseSync(join(repo.dir, REMOTE_FILE));
+    const files = readdirSync("migrations").filter((f) => f.endsWith(".sql"));
+    for (const file of files.sort()) {
+      db.exec(readFileSync(join("migrations", file), "utf8"));
+    }
+    db.exec(rows);
+    db.close();
+  }
+
+  /** What goes wrong in the calls to the database: see fake-wrangler.mjs. */
+  function plan(content: object) {
+    writeFileSync(join(repo.dir, PLAN_FILE), JSON.stringify(content));
+  }
+
+  /** The statement of each read of the database. */
+  const reads = () =>
+    repo
+      .calls()
+      .filter(({ args }) => args[0] === "d1")
+      .map(({ args }) => args[args.indexOf("--command") + 1]);
+
   /** The calls to Wrangler that start a tail. */
   const tails = () => repo.calls().filter((call) => call.args[0] === "tail");
 
@@ -104,7 +190,10 @@ async function setUp(options?: CloudflareOptions) {
   /** The sign-ins that the site got, in order. */
   const signIns = () => cloud.requests.filter((r) => r.method === "POST");
 
-  return { repo, cloud, run, check, tails, signIns, expectTailStopped };
+  return {
+    ...{ repo, cloud, run, check, production, plan },
+    ...{ reads, tails, signIns, expectTailStopped },
+  };
 }
 
 it("lets no request of these tests leave this computer", async () => {
@@ -196,10 +285,12 @@ describe("up to the first figure", OPTIONS, () => {
 
     const result = await check();
 
-    const [deployments, tail, ...others] = repo.calls("wrangler");
+    const [deployments, tail, ...others] = repo
+      .calls("wrangler")
+      .filter(({ args }) => args[0] !== "d1");
     expect(deployments.args).toEqual(["deployments", "status", "--json"]);
     expect(others).toEqual([]);
-    const trials = cloud.requests.filter((r) => r.method === "GET");
+    const trials = cloud.requests.filter((r) => isOf("trial", r.item));
     const run = trials[0].headers["x-cpu-check-run"];
     expect(run).toMatch(/^[a-z0-9]{12}$/);
     expect(tail.args).toEqual([
@@ -215,7 +306,6 @@ describe("up to the first figure", OPTIONS, () => {
       expect(request.item).toBe(`trial-${String(i + 1).padStart(2, "0")}`);
     });
 
-    // Only the sign-ins have requests yet.
     expect(result.status, result.output).toBe(1);
     expect(result.output.trimEnd().split("\n").at(-1)).toBe(REPORT_END);
     expect(result.output).not.toContain(IN_PRODUCTION);
@@ -312,15 +402,7 @@ describe("the sign-ins", OPTIONS, () => {
   const WRONG = "poivre sel";
   const WRONG_TRY = "Wrong passphrase.";
 
-  /** The row "Sign-in" of the report, with the reasons under it. */
-  function signInRow(output: string) {
-    const lines = output.split("\n");
-    const start = lines.findIndex((line) => line.startsWith("Sign-in "));
-    expect(start, output).toBeGreaterThan(-1);
-    const next = lines.findIndex((l, i) => i > start && !l.startsWith("  "));
-    return lines.slice(start, next).join("\n");
-  }
-
+  const signInRow = (output: string) => reportRow(output, "Sign-in");
   const questions = (output: string) => output.split(QUESTION).length - 1;
   const items = (count: number) =>
     Array.from(
@@ -350,8 +432,12 @@ describe("the sign-ins", OPTIONS, () => {
         ["password", PASSPHRASE],
       ]);
     }
-    // The trial phase is over before the first sign-in.
-    expect(cloud.requests.slice(-10)).toEqual(signIns());
+    // The trial phase is over before the first sign-in, and the pages come last.
+    const start = cloud.requests.indexOf(signIns()[0]);
+    expect(cloud.requests.slice(start, start + 10)).toEqual(signIns());
+    expect(
+      cloud.requests.slice(0, start).every((r) => isOf("trial", r.item)),
+    ).toBe(true);
     expectTailStopped();
   });
 
@@ -644,6 +730,349 @@ describe("the sign-ins", OPTIONS, () => {
   });
 });
 
+describe("the pages", OPTIONS, () => {
+  const lastLine = (output: string) => output.trimEnd().split("\n").at(-1);
+
+  /** Every file of the test, also the calls to Wrangler and the database. */
+  function filesWith(repo: ScriptRepo, texts: string[]) {
+    const root = dirname(repo.dir);
+    return readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name))
+      .filter((file) => {
+        const content = readFileSync(file, "utf8");
+        return texts.some((text) => content.includes(text));
+      });
+  }
+
+  /** The passphrase and the cookie went only where they must go. */
+  function expectSecretsKept(repo: ScriptRepo, cloud: FakeCloudflare) {
+    const encoded = new URLSearchParams({ password: PASSPHRASE }).toString();
+    const secrets = [PASSPHRASE, encoded.split("=")[1], SESSION];
+    expect(filesWith(repo, secrets)).toEqual([]);
+    for (const { method, path, headers, body, item } of cloud.requests) {
+      const text = JSON.stringify({ path, headers });
+      expect(text).not.toContain(secrets[0]);
+      expect(text).not.toContain(secrets[1]);
+      if (method === "POST") expect(path).toBe("/connexion");
+      else expect(body).toBe("");
+      if (method === "POST" || path === "/connexion") {
+        expect(headers.cookie, item).toBeUndefined();
+      } else expect(headers.cookie, item).toBe(`session=${SESSION}`);
+    }
+  }
+
+  it("measures each line, and changes nothing", async () => {
+    const setup = await setUp();
+    const { repo, cloud, check, production, reads } = setup;
+    production();
+
+    const { status, output } = await check();
+
+    expect(status, output).toBe(0);
+    expect(lastLine(output)).toBe("9 lines: all OK.");
+    expect(output).not.toContain("Next step");
+
+    const measured = cloud.requests.filter((r) => !isOf("trial", r.item));
+    expect(measured.map(({ method, path }) => `${method} ${path}`)).toEqual([
+      ...Array<string>(10).fill("POST /connexion"),
+      ...PAGES.flatMap(([, , path]) => Array<string>(20).fill(`GET ${path}`)),
+    ]);
+    expect(measured.slice(10).map(({ item }) => item)).toEqual(
+      PAGES.flatMap(([id]) =>
+        Array.from(
+          { length: 20 },
+          (_, i) => `${id}-${String(i + 1).padStart(2, "0")}`,
+        ),
+      ),
+    );
+    expect(cloud.requests.some((r) => r.path.startsWith("/api"))).toBe(false);
+
+    const progress = output
+      .split("\n")
+      .filter((l) => l.startsWith("Measuring"));
+    expect(progress).toEqual(
+      ["Sign-in", ...PAGES.map(([, name]) => name)].map(
+        (name) => `Measuring ${name}…`,
+      ),
+    );
+
+    expect(reads()).toHaveLength(2);
+    for (const statement of reads()) {
+      expect(statement).toMatch(/^SELECT [^;]+$/);
+    }
+    expectSecretsKept(repo, cloud);
+    setup.expectTailStopped();
+  });
+
+  it("keeps the passphrase and the cookie to itself after an error", async () => {
+    const { repo, cloud, check, production, plan } = await setUp({
+      answer: ({ item }) => (isOf("liste", item) ? { status: 500 } : undefined),
+    });
+    production();
+    plan({ fail: { 1: "before", 2: "before" } });
+
+    const { status } = await check(["--after-deploy"], {
+      input: `poivre sel\n${PASSPHRASE}\n`,
+    });
+
+    expect(status).toBe(1);
+    expectSecretsKept(repo, cloud);
+  });
+
+  it("takes the longest recipe, also a draft, and the product with the most variants", async () => {
+    const { cloud, check, production } = await setUp();
+    production(
+      // More rows for ids that come first or last, and equal numbers.
+      recipes({ r1: 1, r5: 2 }, 0) +
+        recipes({ r4: 3, r3: 3 }, 1) +
+        products({ p1: 0, p4: 2, "p/3 é": 2, p5: 1 }),
+    );
+
+    const { status, output } = await check();
+
+    expect(status, output).toBe(0);
+    const paths = new Set(cloud.requests.map(({ path }) => path));
+    expect([...paths].filter((path) => /\w\/./.test(path))).toEqual([
+      "/recettes/slug-r3",
+      "/inventaire/p%2F3%20%C3%A9",
+      "/editeur/r3",
+    ]);
+  });
+
+  it.each([
+    ["a median of 7 ms", "liste", "/liste", 7, 1, "Warning", 0],
+    ["one request at 10 ms", "produit", "A product", 10, 20, "Warning", 0],
+    ["a median of 10 ms", "accueil", "/", 10, 1, "Failure", 1],
+  ])(
+    "gives its result to %s",
+    async (_, id, name, cpuTime, from, result, code) => {
+      const { check, production } = await setUp({
+        event: ({ item }) =>
+          isOf(id, item) && Number(item.slice(-2)) >= from
+            ? { cpuTime }
+            : undefined,
+      });
+      production();
+
+      const { status, output } = await check();
+
+      expect(status, output).toBe(code);
+      expect(reportRow(output, name)).toContain(` ${result} `);
+      expect(reportRow(output, name)).toContain(`highest ${cpuTime} ms`);
+      expect(lastLine(output)).toBe(
+        `9 lines: 1 ${code === 1 ? "failed" : "with a warning"}.`,
+      );
+      expect(
+        output.includes("record a finding of the kind `performance`"),
+      ).toBe(code === 1);
+    },
+  );
+
+  it("fails when Cloudflare stops one request of a page", async () => {
+    const { cloud, check, production } = await setUp({
+      answer: ({ item }) =>
+        item === "inventaire-02" ? { status: 503 } : undefined,
+      event: ({ item }) =>
+        item === "inventaire-02" ? { outcome: "exceededCpu" } : undefined,
+    });
+    production();
+
+    const { status, output } = await check();
+
+    expect(status).toBe(1);
+    expect(reportRow(output, "/inventaire")).toMatch(/^\/inventaire +Failure /);
+    expect(lastLine(output)).toBe("9 lines: 1 failed.");
+    // The other requests of the line are still sent.
+    expect(
+      cloud.requests.filter((r) => isOf("inventaire", r.item)),
+    ).toHaveLength(20);
+  });
+
+  it("isn't misled by other visits, or by hidden addresses", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      event: (request) => {
+        if (isOf("trial", request.item)) return undefined;
+        const bad = { cpuTime: 50, outcome: "exceededCpu" };
+        const other = { ...request, path: "/other-visit" };
+        const headers = {
+          ...request.headers,
+          "x-cpu-check-run": "zzzzzzzzzzzz",
+        };
+        for (const text of [
+          cloud!.eventText({ ...other, headers }, 503, bad),
+          cloud!.eventText({ ...other, headers: {} }, 503, bad),
+          cloud!.eventText({ ...request, path: "/inventaire/REDACTED" }, 200),
+        ]) {
+          cloud!.print(text);
+        }
+        return "lost";
+      },
+    });
+    cloud = setup.cloud;
+    setup.production();
+
+    const { status, output } = await setup.check();
+
+    expect(status, output).toBe(0);
+    expect(lastLine(output)).toBe("9 lines: all OK.");
+    expect(output).not.toMatch(/REDACTED|other-visit|50 ms/);
+  });
+
+  it("never shows a missing CPU time as 0 ms or OK", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      event: (request) => {
+        const text = cloud!.eventText(request, 200);
+        cloud!.print(text.replace(/^ {4}"cpuTime": .*\n/m, ""));
+        return "lost";
+      },
+    });
+    cloud = setup.cloud;
+    setup.production();
+
+    const { status, output } = await setup.check();
+
+    expect(status).toBe(1);
+    expect(lastLine(output)).toBe("9 lines: 9 not measured.");
+    expect(output).not.toMatch(/\d ms|OK/);
+    expect(reportRow(output, "/liste")).toContain(
+      "the tail gave no CPU time for 20 requests",
+    );
+  });
+
+  it("doesn't measure a page with too few figures", async () => {
+    const { check, production } = await setUp({
+      event: ({ item }) =>
+        isOf("liste", item) && item <= "liste-06" ? "lost" : undefined,
+    });
+    production();
+
+    const { status, output } = await check([], { waits: { late: 1000 } });
+
+    expect(status).toBe(1);
+    expect(reportRow(output, "/liste")).toMatch(/^\/liste +Not measured /);
+    expect(reportRow(output, "/liste")).toContain(
+      "only 14 of 20 figures arrived, and 15 are necessary",
+    );
+    expect(lastLine(output)).toBe("9 lines: 1 not measured.");
+  });
+
+  it("ends normally when production has no recipe and no product", async () => {
+    const { check, production } = await setUp();
+    production("");
+
+    const { status, output } = await check();
+
+    expect(status, output).toBe(0);
+    for (const name of ["A recipe", "A saved recipe in the editor"]) {
+      expect(reportRow(output, name)).toMatch(
+        /Not measured .*\n {2}production has no recipe$/,
+      );
+      expect(output).not.toContain(`Measuring ${name}…`);
+    }
+    expect(reportRow(output, "A product")).toMatch(
+      /Not measured .*\n {2}production has no product$/,
+    );
+    expect(lastLine(output)).toBe("9 lines: 3 not measured.");
+  });
+
+  it.each([
+    ["recipe", 1, ["A recipe", "A saved recipe in the editor"]],
+    ["product", 2, ["A product"]],
+  ])(
+    "measures the other lines when the read of the %s fails",
+    async (_, call, names) => {
+      const { check, production, plan, reads } = await setUp();
+      production();
+      plan({ fail: { [call]: "before" } });
+
+      const { status, output } = await check();
+
+      expect(status).toBe(1);
+      for (const name of names) {
+        expect(reportRow(output, name)).toMatch(
+          /Not measured .*\n {2}the read of the database failed$/,
+        );
+      }
+      expect(lastLine(output)).toBe(`9 lines: ${names.length} not measured.`);
+      expect(output.split("made-up failure")).toHaveLength(2);
+      expect(reads()).toHaveLength(2);
+    },
+  );
+
+  it("doesn't measure a page that answers 404, but sends all its requests", async () => {
+    const { cloud, check, production } = await setUp({
+      answer: ({ path }) => (path === "/editeur" ? { status: 404 } : undefined),
+    });
+    production();
+
+    const { status, output } = await check();
+
+    expect(status).toBe(1);
+    expect(reportRow(output, "/editeur")).toMatch(
+      /Not measured .*20 of 20 figures\n {2}unexpected answers: 404 \(20 times\)$/,
+    );
+    expect(lastLine(output)).toBe("9 lines: 1 not measured.");
+    expect(cloud.requests.filter((r) => r.path === "/editeur")).toHaveLength(
+      20,
+    );
+  });
+
+  it("measures only /connexion with no session", async () => {
+    const { cloud, check, production, reads } = await setUp({
+      answer: ({ method }) => (method === "POST" ? { status: 500 } : undefined),
+    });
+    production();
+
+    const { status, output } = await check();
+
+    expect(status).toBe(1);
+    expect(reportRow(output, "/connexion")).toMatch(/ OK .*20 of 20 figures$/);
+    for (const [, name] of PAGES.slice(1)) {
+      expect(reportRow(output, name)).toMatch(
+        /Not measured .*\n {2}no session$/,
+      );
+    }
+    expect(cloud.requests.every((r) => r.path === "/connexion")).toBe(true);
+    expect(reads()).toEqual([]);
+  });
+
+  it("goes to the next line after the time limit of a page", async () => {
+    const { cloud, check, production } = await setUp({
+      answer: ({ item }) => (item === "liste-03" ? "never" : undefined),
+    });
+    production();
+
+    const { status, output } = await check([], {
+      waits: { request: 2000, late: 500 },
+    });
+
+    expect(status).toBe(1);
+    expect(reportRow(output, "/liste")).toMatch(
+      /Not measured .*\n {2}no answer in 2 s$/,
+    );
+    expect(lastLine(output)).toBe("9 lines: 1 not measured.");
+    expect(cloud.requests.filter((r) => isOf("liste", r.item))).toHaveLength(3);
+  });
+
+  it("stops at a SIGINT during a read of the database, also when the read fails", async () => {
+    const setup = await setUp();
+    setup.production();
+    setup.plan({ signal: { 1: "SIGINT" }, fail: { 1: "before" } });
+
+    const { status, output } = await setup.check();
+
+    expect(status, output).toBe(130);
+    expect(lastLine(output)).toBe(STOPPED);
+    expect(output).not.toContain("made-up failure");
+    expect(setup.reads()).toHaveLength(1);
+    expect(setup.cloud.requests.at(-1)!.method).toBe("POST");
+    setup.expectTailStopped();
+  });
+});
+
 describe("an error before the first figure", OPTIONS, () => {
   /** After a deployment, the first message names production. */
   function expectMessage(output: string, flags: string[], ...texts: string[]) {
@@ -735,7 +1164,7 @@ describe("an error before the first figure", OPTIONS, () => {
       const { status, output } = await check(flags);
 
       expect(status).toBe(1);
-      expectMessage(output, flags, "/connexion", REPORT_END);
+      expectMessage(output, flags, "\n/connexion ", REPORT_END);
       expect(output.trimEnd().endsWith(REPORT_END)).toBe(true);
     });
   });
