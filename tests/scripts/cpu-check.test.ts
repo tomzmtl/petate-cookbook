@@ -38,6 +38,8 @@ const NO_PASSPHRASE =
   "The CPU was not checked: there was no passphrase. To check it: npm run cpu:check";
 const IN_PRODUCTION =
   "The new version is already in production. Only the CPU check failed or did not finish.";
+// The pages have no request yet; the sign-ins are OK.
+const REPORT_END = "9 lines: 8 not measured.";
 const STOPPED = "The CPU check was stopped.";
 const HELP = "npx wrangler whoami";
 const MODES: [string, string[]][] = [
@@ -99,7 +101,10 @@ async function setUp(options?: CloudflareOptions) {
     expect(cloud.tailRuns()).toBe(false);
   }
 
-  return { repo, cloud, run, check, tails, expectTailStopped };
+  /** The sign-ins that the site got, in order. */
+  const signIns = () => cloud.requests.filter((r) => r.method === "POST");
+
+  return { repo, cloud, run, check, tails, signIns, expectTailStopped };
 }
 
 it("lets no request of these tests leave this computer", async () => {
@@ -194,24 +199,25 @@ describe("up to the first figure", OPTIONS, () => {
     const [deployments, tail, ...others] = repo.calls("wrangler");
     expect(deployments.args).toEqual(["deployments", "status", "--json"]);
     expect(others).toEqual([]);
-    const run = cloud.requests[0].headers["x-cpu-check-run"];
+    const trials = cloud.requests.filter((r) => r.method === "GET");
+    const run = trials[0].headers["x-cpu-check-run"];
     expect(run).toMatch(/^[a-z0-9]{12}$/);
     expect(tail.args).toEqual([
       ...["tail", "--format", "json", "--version-id", VERSION],
       ...["--header", `X-Cpu-Check-Run:${run}`],
     ]);
-    cloud.requests.forEach((request, i) => {
-      expect(request).toMatchObject({ method: "GET", path: "/connexion" });
+    for (const request of cloud.requests) {
       expect(request.headers["x-cpu-check-run"]).toBe(run);
+    }
+    trials.forEach((request, i) => {
+      expect(request.path).toBe("/connexion");
       expect(request.headers.cookie).toBeUndefined();
       expect(request.item).toBe(`trial-${String(i + 1).padStart(2, "0")}`);
     });
 
-    // No line has a request yet.
+    // Only the sign-ins have requests yet.
     expect(result.status, result.output).toBe(1);
-    expect(result.output.trimEnd().split("\n").at(-1)).toBe(
-      "9 lines: 9 not measured.",
-    );
+    expect(result.output.trimEnd().split("\n").at(-1)).toBe(REPORT_END);
     expect(result.output).not.toContain(IN_PRODUCTION);
     expectTailStopped();
   });
@@ -227,12 +233,16 @@ describe("up to the first figure", OPTIONS, () => {
   it("continues when only a later trial request has a figure, also with no CPU time", async () => {
     const { check, cloud, expectTailStopped } = await setUp({
       event: ({ item }) =>
-        item < "trial-04" ? "lost" : { cpuTime: undefined },
+        !item.startsWith("trial-")
+          ? undefined
+          : item < "trial-04"
+            ? "lost"
+            : { cpuTime: null },
     });
 
     const result = await check();
 
-    expect(result.output).toContain("9 lines: 9 not measured.");
+    expect(result.output).toContain(REPORT_END);
     expect(cloud.requests.length).toBeGreaterThanOrEqual(4);
     expectTailStopped();
   });
@@ -266,7 +276,7 @@ describe("up to the first figure", OPTIONS, () => {
 
     const result = await check();
 
-    expect(result.output).toContain("9 lines: 9 not measured.");
+    expect(result.output).toContain(REPORT_END);
     expect(cloud.requests[0]).toMatchObject({ item: "trial-01", closed: true });
     expectTailStopped();
   });
@@ -274,13 +284,14 @@ describe("up to the first figure", OPTIONS, () => {
   it("continues after the time limit of a trial request", async () => {
     const { check, cloud, expectTailStopped } = await setUp({
       answer: ({ item }) => (item === "trial-01" ? "never" : undefined),
-      event: ({ item }) => (item < "trial-12" ? "lost" : undefined),
+      event: ({ item }) =>
+        item.startsWith("trial-") && item < "trial-16" ? "lost" : undefined,
     });
 
     // The first request ends by its limit, long before the first figure.
-    const result = await check([], { waits: { request: 300 } });
+    const result = await check([], { waits: { request: 1000 } });
 
-    expect(result.output).toContain("9 lines: 9 not measured.");
+    expect(result.output).toContain(REPORT_END);
     expect(cloud.requests[0].closed).toBe(true);
     expectTailStopped();
   });
@@ -291,9 +302,345 @@ describe("up to the first figure", OPTIONS, () => {
     const result = await check([], { waits: { stop: 300 } });
 
     expect(result.output).toContain("live session can stay open");
-    expect(result.output).toContain("9 lines: 9 not measured.");
+    expect(result.output).toContain(REPORT_END);
     expect(cloud.tailSignals()).toEqual(["SIGINT"]);
     await expect.poll(() => cloud.tailRuns()).toBe(false);
+  });
+});
+
+describe("the sign-ins", OPTIONS, () => {
+  const WRONG = "poivre sel";
+  const WRONG_TRY = "Wrong passphrase.";
+
+  /** The row "Sign-in" of the report, with the reasons under it. */
+  function signInRow(output: string) {
+    const lines = output.split("\n");
+    const start = lines.findIndex((line) => line.startsWith("Sign-in "));
+    expect(start, output).toBeGreaterThan(-1);
+    const next = lines.findIndex((l, i) => i > start && !l.startsWith("  "));
+    return lines.slice(start, next).join("\n");
+  }
+
+  const questions = (output: string) => output.split(QUESTION).length - 1;
+  const items = (count: number) =>
+    Array.from(
+      { length: count },
+      (_, i) => `sign-in-${String(i + 1).padStart(2, "0")}`,
+    );
+
+  it("signs in ten times, with one question", async () => {
+    const { cloud, check, signIns, expectTailStopped } = await setUp();
+
+    const { output } = await check();
+
+    expect(signInRow(output)).toMatch(
+      /^Sign-in +OK +median 2 ms +highest 2 ms +10 of 10 figures$/,
+    );
+    expect(questions(output)).toBe(1);
+    expect(output).not.toContain(WRONG_TRY);
+    expect(signIns().map((r) => r.item)).toEqual(items(10));
+    for (const { path, headers, body } of signIns()) {
+      expect(path).toBe("/connexion");
+      expect(headers.origin).toBe(cloud.url);
+      expect(headers["content-type"]).toMatch(
+        /^application\/x-www-form-urlencoded/,
+      );
+      expect(headers.cookie).toBeUndefined();
+      expect([...new URLSearchParams(body)]).toEqual([
+        ["password", PASSPHRASE],
+      ]);
+    }
+    // The trial phase is over before the first sign-in.
+    expect(cloud.requests.slice(-10)).toEqual(signIns());
+    expectTailStopped();
+  });
+
+  it("asks again after a wrong passphrase, which doesn't count", async () => {
+    const { check, signIns } = await setUp();
+
+    const { output } = await check([], { input: `${WRONG}\n${PASSPHRASE}\n` });
+
+    expect(signInRow(output)).toMatch(/ OK .*10 of 10 figures$/);
+    expect(questions(output)).toBe(2);
+    expect(output.split(WRONG_TRY)).toHaveLength(2);
+    expect(output).not.toContain(WRONG);
+    expect(signIns().map((r) => r.item)).toEqual(items(11));
+  });
+
+  it("gives the site the text as it was typed, without the spaces around it", async () => {
+    const { check, signIns } = await setUp();
+    const typed = "thé & crème + 100% sel=ok";
+
+    const { output } = await check([], {
+      input: `  ${typed} \n${PASSPHRASE}\n`,
+    });
+
+    const sent = new URLSearchParams(signIns()[0].body);
+    expect([...sent]).toEqual([["password", typed]]);
+    expect(output).not.toContain(typed);
+  });
+
+  describe.each(MODES)("%s", OPTIONS, (_, flags) => {
+    it("stops after three wrong tries", async () => {
+      const { check, signIns, expectTailStopped } = await setUp();
+
+      // The fourth line is correct, but there is no fourth try.
+      const { status, output } = await check(flags, {
+        input: `${WRONG}\n${WRONG}\n${WRONG}\n${PASSPHRASE}\n`,
+      });
+
+      expect(status).toBe(1);
+      expect(output).toContain(
+        "The passphrase was wrong three times. The CPU was not checked.",
+      );
+      expect(output.includes(IN_PRODUCTION)).toBe(flags.length > 0);
+      expect(output).not.toContain("9 lines");
+      expect(questions(output)).toBe(3);
+      expect(signIns()).toHaveLength(3);
+      expectTailStopped();
+    });
+
+    it.each([
+      ["an empty line", 1, `${WRONG}\n\n${PASSPHRASE}\n`],
+      ["the end of the input", 1, `${WRONG}\n`],
+      ["two wrong tries and an empty line", 2, `${WRONG}\n${WRONG}\n\n`],
+    ])("skips the check at a later try: %s", async (_, tries, input) => {
+      const { check, signIns, expectTailStopped } = await setUp();
+
+      const { status, output } = await check(flags, { input });
+
+      expect(status, output).toBe(flags.length > 0 ? 0 : 1);
+      expect(output).toContain(NO_PASSPHRASE);
+      expect(output).not.toContain(IN_PRODUCTION);
+      expect(output).not.toContain("9 lines");
+      expect(signIns()).toHaveLength(tries);
+      expectTailStopped();
+    });
+
+    it("stops at a SIGINT at the second question", async () => {
+      const { check, signIns, expectTailStopped } = await setUp();
+      let sent = false;
+
+      const { status, output } = await check(flags, {
+        input: `${WRONG}\n`,
+        keepInputOpen: true,
+        onOutput: (child, soFar) => {
+          if (sent || questions(soFar) < 2) return;
+          sent = true;
+          child.kill("SIGINT");
+        },
+      });
+
+      expect(status, output).toBe(130);
+      expect(output.trimEnd().endsWith(STOPPED)).toBe(true);
+      expect(output).not.toContain(NO_PASSPHRASE);
+      expect(output).not.toContain("9 lines");
+      expect(signIns()).toHaveLength(1);
+      expectTailStopped();
+    });
+  });
+
+  it("fails when Cloudflare stops the first sign-in, and doesn't ask again", async () => {
+    const { check, signIns } = await setUp({
+      answer: ({ item }) =>
+        item === "sign-in-01" ? { status: 503 } : undefined,
+      event: ({ item }) =>
+        item === "sign-in-01"
+          ? { outcome: "exceededCpu", cpuTime: 10 }
+          : undefined,
+    });
+
+    const { status, output } = await check();
+
+    expect(status).toBe(1);
+    expect(signInRow(output)).toMatch(/^Sign-in +Failure .*10 of 10 figures\n/);
+    expect(questions(output)).toBe(1);
+    expect(signIns()).toHaveLength(10);
+  });
+
+  it("takes a 401 after a 500 for a wrong try", async () => {
+    const { check, signIns } = await setUp({
+      answer: ({ item }) =>
+        item === "sign-in-01" ? { status: 500 } : undefined,
+    });
+
+    const { output } = await check([], { input: `${WRONG}\n${PASSPHRASE}\n` });
+
+    expect(questions(output)).toBe(2);
+    expect(signIns()).toHaveLength(11);
+    const row = signInRow(output);
+    expect(row).toMatch(/^Sign-in +Not measured .*10 of 10 figures\n/);
+    expect(row).toContain("unexpected answers: 500 (1 time)");
+    expect(row).not.toContain("401");
+  });
+
+  it("keeps the limit of three wrong tries when a 500 comes between them", async () => {
+    const { check, signIns } = await setUp({
+      answer: ({ item }) =>
+        item === "sign-in-02" ? { status: 500 } : undefined,
+    });
+
+    const { status, output } = await check([], {
+      input: `${WRONG}\n${WRONG}\n${WRONG}\n${PASSPHRASE}\n`,
+    });
+
+    expect(status).toBe(1);
+    expect(output).toContain("The passphrase was wrong three times.");
+    expect(signIns()).toHaveLength(4);
+  });
+
+  it.each([
+    ["500", 500, "ok", "Not measured", "unexpected answers: 500 (10 times)"],
+    ["a stop", 503, "exceededCpu", "Failure", "Cloudflare stopped 10 requests"],
+  ])(
+    "continues to the end when each one gives %s",
+    async (_, status, outcome, result, reason) => {
+      const isSignIn = (item: string) => item.startsWith("sign-in-");
+      const { check, signIns } = await setUp({
+        answer: ({ item }) => (isSignIn(item) ? { status } : undefined),
+        event: ({ item }) => (isSignIn(item) ? { outcome } : undefined),
+      });
+
+      const { status: code, output } = await check();
+
+      expect(code).toBe(1);
+      expect(signInRow(output)).toMatch(new RegExp(`^Sign-in +${result} `));
+      expect(signInRow(output)).toContain(reason);
+      expect(questions(output)).toBe(1);
+      expect(signIns()).toHaveLength(10);
+    },
+  );
+
+  it("doesn't take a 401 after the first success for a wrong try", async () => {
+    const { check, signIns } = await setUp({
+      answer: ({ item }) =>
+        item === "sign-in-05" ? { status: 401 } : undefined,
+    });
+
+    const { output } = await check();
+
+    expect(signInRow(output)).toMatch(/^Sign-in +Not measured /);
+    expect(signInRow(output)).toContain("unexpected answers: 401 (1 time)");
+    expect(output).not.toContain(WRONG_TRY);
+    expect(signIns()).toHaveLength(10);
+  });
+
+  it("doesn't count the late events of a wrong try and of a trial request", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const late = ["trial-01", "sign-in-01"];
+    const setup = await setUp({
+      event: ({ item }) => {
+        if (item === "sign-in-06") {
+          for (const request of cloud!.requests) {
+            if (!late.includes(request.item)) continue;
+            const figure = { cpuTime: 50, outcome: "exceededCpu" };
+            cloud!.print(cloud!.eventText(request, 200, figure));
+          }
+        }
+        return late.includes(item) ? "lost" : undefined;
+      },
+    });
+    cloud = setup.cloud;
+
+    const { output } = await setup.check([], {
+      input: `${WRONG}\n${PASSPHRASE}\n`,
+    });
+
+    expect(signInRow(output)).toMatch(
+      / OK +median 2 ms +highest 2 ms +10 of 10 figures$/,
+    );
+  });
+
+  it("waits for the figures that arrive late", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      event: ({ item }) => {
+        if (!item.startsWith("sign-in-")) return undefined;
+        if (item === "sign-in-10") setTimeout(() => cloud!.release(), 500);
+        return "hold";
+      },
+    });
+    cloud = setup.cloud;
+
+    const { output } = await setup.check();
+
+    expect(signInRow(output)).toMatch(/ OK .*10 of 10 figures$/);
+    setup.expectTailStopped();
+  });
+
+  it("reports what it has when the late figures don't arrive", async () => {
+    const { check, expectTailStopped } = await setUp({
+      event: ({ item }) =>
+        item.startsWith("sign-in-") && item > "sign-in-07" ? "lost" : undefined,
+    });
+
+    const { output } = await check([], { waits: { late: 1000 } });
+
+    expect(signInRow(output)).toMatch(/^Sign-in +Not measured /);
+    expect(signInRow(output)).toContain(
+      "only 7 of 10 figures arrived, and 8 are necessary",
+    );
+    expectTailStopped();
+  });
+
+  it("stops the wait for the late figures when the tail ends", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      event: ({ item }) => {
+        if (item !== "sign-in-10") return undefined;
+        cloud!.endTail({ code: 0 });
+        return "lost";
+      },
+    });
+    cloud = setup.cloud;
+
+    // The time limit of the test is shorter than this wait.
+    const { status, output } = await setup.check([], {
+      waits: { late: 120_000 },
+    });
+
+    expect(status).toBe(1);
+    expect(signInRow(output)).toContain("9 of 10 figures");
+  });
+
+  it.each([
+    ["before the first success", "sign-in-01", 1],
+    ["after it", "sign-in-03", 3],
+  ])(
+    "sends no more sign-ins after the time limit of one, %s",
+    async (_, late, sent) => {
+      const { check, signIns, expectTailStopped } = await setUp({
+        answer: ({ item }) => (item === late ? "never" : undefined),
+      });
+
+      const { status, output } = await check([], {
+        waits: { request: 2000, late: 500 },
+      });
+
+      expect(status).toBe(1);
+      expect(signInRow(output)).toMatch(/^Sign-in +Not measured /);
+      expect(signInRow(output)).toContain("no answer in 2 s");
+      expect(questions(output)).toBe(1);
+      expect(signIns()).toHaveLength(sent);
+      expectTailStopped();
+    },
+  );
+
+  it("sends no more sign-ins after a failed connection", async () => {
+    let cloud: FakeCloudflare | undefined;
+    const setup = await setUp({
+      answer: ({ item }) => {
+        if (item === "sign-in-03") void cloud!.close();
+        return undefined;
+      },
+    });
+    cloud = setup.cloud;
+
+    const { status, output } = await setup.check();
+
+    expect(status).toBe(1);
+    expect(signInRow(output)).toMatch(/the site did not answer \([A-Z_]+\)/);
+    expect(setup.signIns()).toHaveLength(3);
   });
 });
 
@@ -388,8 +735,8 @@ describe("an error before the first figure", OPTIONS, () => {
       const { status, output } = await check(flags);
 
       expect(status).toBe(1);
-      expectMessage(output, flags, "/connexion", "9 lines: 9 not measured.");
-      expect(output.trimEnd().endsWith("9 lines: 9 not measured.")).toBe(true);
+      expectMessage(output, flags, "/connexion", REPORT_END);
+      expect(output.trimEnd().endsWith(REPORT_END)).toBe(true);
     });
   });
 

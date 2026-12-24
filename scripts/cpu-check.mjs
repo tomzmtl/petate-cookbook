@@ -31,12 +31,24 @@ const WAITS = {
   stop: 10_000,
 };
 const LOOK_EVERY_MS = 25;
+const WRONG_TRIES = 3;
 const RUN_LETTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
 
 const USAGE = "Usage: node scripts/cpu-check.mjs [--after-deploy]";
 const IN_PRODUCTION = "The new version is already in production.";
 const HELP =
   "Is Wrangler signed in, with the permission workers_tail (read)? See: npx wrangler whoami";
+
+/**
+ * @typedef {ReturnType<typeof openHiddenInput>} HiddenInput
+ * @typedef {{
+ *   sent: { item: string, status: number | null }[],
+ *   problem: import("./lib/cpu-rules.mjs").Problem | null,
+ * }} Requests the requests that count for one line of the report
+ */
+
+/** @type {Requests} */
+const NO_REQUESTS = { sent: [], problem: null };
 
 /** An error with a message for the person. It never holds a secret. */
 class CheckError extends Error {}
@@ -132,10 +144,30 @@ function describe(error) {
   );
 }
 
-/** Asks, measures, and stops the tail. Throws when there is no result. */
+/** Asks, then measures. Throws when there is no result. */
 async function check() {
   const { site, waits } = readOptions(process.argv.slice(2));
-  await askPassphrase(site);
+  if (site === PRODUCTION && !process.stdin.isTTY) throw new NoPassphrase();
+
+  // One input for all the tries: a second one would lose the lines that the
+  // first one already read. While it is open in a terminal, Ctrl+C comes from
+  // it, and not as a signal.
+  const input = openHiddenInput({ onInterrupt: () => interrupt(130) });
+  stop.signal.addEventListener("abort", () => input.close());
+  try {
+    const passphrase = await askPassphrase(input);
+    return await measure({ site, waits, input, passphrase });
+  } finally {
+    input.close();
+  }
+}
+
+/**
+ * Finds the version, opens the tail, sends the requests, and stops the tail.
+ *
+ * @param {{ site: string, waits: typeof WAITS, input: HiddenInput, passphrase: string }} options
+ */
+async function measure({ site, waits, input, passphrase }) {
   const versionId = await findVersion();
 
   const run = Array.from(
@@ -155,13 +187,20 @@ async function check() {
    *
    * @param {string} item
    * @param {string} path
-   * @param {AbortSignal[]} [signals] what ends it, besides the stop and the
-   *   time limit
+   * @param {{ form?: Record<string, string>, signals?: AbortSignal[] }} [options]
+   *   `form` makes it a POST; `signals` end it, besides the stop and the time
+   *   limit
    */
-  async function send(item, path, signals = []) {
+  async function send(item, path, { form, signals = [] } = {}) {
     const response = await fetch(site + path, {
       redirect: "manual",
-      headers: { "X-Cpu-Check-Run": run, "X-Cpu-Check-Item": item },
+      headers: {
+        "X-Cpu-Check-Run": run,
+        "X-Cpu-Check-Item": item,
+        // The site refuses a form that comes from elsewhere.
+        ...(form && { Origin: site }),
+      },
+      ...(form && { method: "POST", body: new URLSearchParams(form) }),
       signal: AbortSignal.any([
         stop.signal,
         AbortSignal.timeout(waits.request),
@@ -172,6 +211,8 @@ async function check() {
     return response;
   }
 
+  /** @type {Map<string, Requests>} by the id of the line */
+  const lines = new Map();
   let tailEnded;
   const tail = openTail({
     versionId,
@@ -181,13 +222,30 @@ async function check() {
   // From here, each way out must stop the tail: it holds a live session open.
   try {
     await waitForTail({ tail, figures, send, waits });
+    lines.set("sign-in", await signIn({ send, waits, input, passphrase }));
+    input.close(); // also when no sign-in succeeded
+
+    const items = [...lines.values()].flatMap(({ sent }) =>
+      sent.map(({ item }) => item),
+    );
+    await waitUntil(
+      () => tail.hasEnded() || items.every((item) => figures.has(item)),
+      waits.late,
+    );
     tailEnded = tail.hasEnded();
   } finally {
     tailLeftOpen = !(await tail.stop(waits.stop));
   }
   stop.signal.throwIfAborted();
   return {
-    judgements: LINES.map((line) => judgeLine(line, [], null)),
+    judgements: LINES.map((line) => {
+      const { sent, problem } = lines.get(line.id) ?? NO_REQUESTS;
+      const measured = sent.map(({ item, status }) => ({
+        status,
+        figure: figures.get(item) ?? null,
+      }));
+      return judgeLine(line, measured, problem);
+    }),
     tailEnded,
   };
 }
@@ -260,30 +318,19 @@ function readWaits(text = "{}") {
 }
 
 /**
- * Asks for the passphrase. For production, only a person at a terminal can give
- * it. Throws NoPassphrase when there is none.
+ * Asks for the passphrase. Throws NoPassphrase when there is none.
  *
- * @param {string} site
+ * @param {HiddenInput} input
  * @returns {Promise<string>}
  */
-async function askPassphrase(site) {
-  if (site === PRODUCTION && !process.stdin.isTTY) throw new NoPassphrase();
-
-  // While the input is open in a terminal, Ctrl+C comes from it, and not as a
-  // signal.
-  const input = openHiddenInput({ onInterrupt: () => interrupt(130) });
-  stop.signal.addEventListener("abort", () => input.close());
-  try {
-    const passphrase = await input.ask(
-      "Passphrase of the site (not shown; Enter alone skips the CPU check): ",
-    );
-    // After Ctrl+C the input also ends, and that isn't "no passphrase".
-    stop.signal.throwIfAborted();
-    if (!passphrase) throw new NoPassphrase();
-    return passphrase;
-  } finally {
-    input.close();
-  }
+async function askPassphrase(input) {
+  const passphrase = await input.ask(
+    "Passphrase of the site (not shown; Enter alone skips the CPU check): ",
+  );
+  // After Ctrl+C the input also ends, and that isn't "no passphrase".
+  stop.signal.throwIfAborted();
+  if (!passphrase) throw new NoPassphrase();
+  return passphrase;
 }
 
 /** The id of the one active version: figures of two would mix. */
@@ -325,7 +372,7 @@ async function seeSignals() {
  * @param {{
  *   tail: ReturnType<typeof openTail>,
  *   figures: Map<string, unknown>,
- *   send: (item: string, path: string, signals: AbortSignal[]) => Promise<Response>,
+ *   send: (item: string, path: string, options: { signals: AbortSignal[] }) => Promise<Response>,
  *   waits: typeof WAITS,
  * }} run
  */
@@ -341,11 +388,11 @@ async function waitForTail({ tail, figures, send, waits }) {
   const end = performance.now() + waits.tailStart;
   try {
     while (!isOver() && performance.now() < end) {
-      const item = `trial-${String(trials.length + 1).padStart(2, "0")}`;
+      const item = itemName("trial", trials.length + 1);
       // The error is handled here: a rejection with no handler would end the
       // process, and the tail would stay open.
       trials.push(
-        send(item, "/connexion", [phase.signal]).then(
+        send(item, "/connexion", { signals: [phase.signal] }).then(
           () => (answers += 1),
           () => {},
         ),
@@ -375,6 +422,107 @@ async function waitForTail({ tail, figures, send, waits }) {
       ? `The site does not answer: no trial request got an answer in ${seconds} s.`
       : `The tail showed no request in ${seconds} s, so there are no figures.`,
   );
+}
+
+/**
+ * Signs in until enough requests count. A 401 before the first success is a
+ * wrong passphrase: it doesn't count, and the person types it again. Every
+ * other answer counts, also an error: a sign-in that Cloudflare stops is what
+ * the check looks for.
+ *
+ * @param {{
+ *   send: (item: string, path: string, options: { form: Record<string, string> }) => Promise<Response>,
+ *   waits: typeof WAITS,
+ *   input: HiddenInput,
+ *   passphrase: string,
+ * }} options
+ * @returns {Promise<Requests & { cookie: string | null }>} `cookie` is the
+ *   session of the first success. Never print it.
+ */
+async function signIn({ send, waits, input, passphrase }) {
+  const { count, status: success } = LINES.find(({ id }) => id === "sign-in");
+  /** @type {Requests["sent"]} */
+  const sent = [];
+  let signedIn = false;
+  let cookie = null;
+  let wrongTries = 0;
+
+  // Also counts the wrong tries: no two requests may have the same item.
+  for (let number = 1; sent.length < count; number++) {
+    const item = itemName("sign-in", number);
+    let response;
+    try {
+      response = await send(item, "/connexion", {
+        form: { password: passphrase },
+      });
+    } catch (error) {
+      sent.push({ item, status: null });
+      return { sent, problem: { text: whyNoAnswer(error, waits) }, cookie };
+    }
+
+    if (response.status === 401 && !signedIn) {
+      wrongTries += 1;
+      if (wrongTries === WRONG_TRIES) {
+        throw new CheckError(
+          "The passphrase was wrong three times. The CPU was not checked.",
+        );
+      }
+      console.log("Wrong passphrase.");
+      passphrase = await askPassphrase(input);
+      continue;
+    }
+
+    sent.push({ item, status: response.status });
+    if (response.status === success && !signedIn) {
+      signedIn = true;
+      cookie = readSession(response);
+      input.close(); // nothing more to ask, so Ctrl+C is a signal again
+    }
+  }
+  return { sent, problem: null, cookie };
+}
+
+/**
+ * The session cookie of an answer, as a request sends it back.
+ *
+ * @param {Response} response
+ */
+function readSession(response) {
+  const cookie = response.headers
+    .getSetCookie()
+    .find((text) => text.startsWith("session="));
+  return cookie?.split(";")[0] ?? null;
+}
+
+/**
+ * Why a request got no answer. Throws at a stop, and for an error that doesn't
+ * come from the connection.
+ *
+ * @param {any} error
+ * @param {typeof WAITS} waits
+ */
+function whyNoAnswer(error, waits) {
+  stop.signal.throwIfAborted();
+  if (error.name === "TimeoutError") {
+    return `no answer in ${waits.request / 1000} s`;
+  }
+  // `fetch` gives the error of the connection as the cause. Only its code is
+  // shown: a message can hold a part of the request.
+  if (error instanceof TypeError && error.cause instanceof Error) {
+    const { code, name } = /** @type {NodeJS.ErrnoException} */ (error.cause);
+    return `the site did not answer (${code ?? name})`;
+  }
+  throw error;
+}
+
+/**
+ * The value of X-Cpu-Check-Item, for example `trial-02`.
+ *
+ * @param {string} id
+ * @param {number} number
+ */
+function itemName(id, number) {
+  return `${id}-${String(number).padStart(2, "0")}`;
 }
 
 /**
