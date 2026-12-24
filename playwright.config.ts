@@ -18,6 +18,8 @@ const RECIPE_LIST = /recettes-ajout\.spec\.ts$/;
 // mouse, which the iPad project doesn't have.
 const EDITOR = /editeur\.spec\.ts$/;
 const EDITOR_BUDGET = /editeur-budget\.spec\.ts$/;
+// The layout of the editor in the owner's browser on the PC. Saves nothing.
+const EDITOR_CHROME = /editeur-chrome\.spec\.ts$/;
 const ANY_EDITOR = /editeur.*\.spec\.ts$/;
 // Runs `cpu:check` against the site, and compares the database before and after
 // it, so no other test may use the site then.
@@ -81,9 +83,18 @@ export default defineConfig({
       use: { ...devices["Desktop Safari"] },
     },
     {
+      name: "desktop-chrome",
+      testMatch: EDITOR_CHROME,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       name: "cpu-check",
       testMatch: CPU_CHECK,
-      dependencies: ["ipad-recipe-list", "desktop-editor-budget"],
+      dependencies: [
+        "ipad-recipe-list",
+        "desktop-editor-budget",
+        "desktop-chrome",
+      ],
     },
     {
       name: "iphone-import",

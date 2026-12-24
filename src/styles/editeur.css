@@ -6,7 +6,21 @@
 /* The layout is for a window from 1000 px. Below 50rem, the page scrolls
    sideways, and the fields stay large enough. */
 .recipe-editor {
+  /* As high as the window at least, so that the bar with the actions is at the
+     bottom also when the recipe is short. The rest is the room of <main>. */
+  display: flex;
+  flex-direction: column;
   min-width: 50rem;
+  min-height: calc(
+    100vh - var(--edge-top) - var(--space-4) -
+      max(var(--space-4), var(--safe-bottom))
+  );
+}
+
+/* Only there to disable the controls. It has no box: in Chrome, the content of
+   a <fieldset> does not take its minimum height. */
+.recipe-editor fieldset {
+  display: contents;
 }
 
 .recipe-editor .card {
@@ -17,21 +31,6 @@
 
 .recipe-editor p {
   margin: 0;
-}
-
-/* As high as the window at least, so that the bar with the actions is at the
-   bottom also when the recipe is short. The rest is the room of <main>. */
-.recipe-editor fieldset {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: calc(
-    100vh - var(--edge-top) - var(--space-4) -
-      max(var(--space-4), var(--safe-bottom))
-  );
-  margin: 0;
-  padding: 0;
-  border: none;
 }
 
 /* The title of the card, with the mark at the end of its line. */

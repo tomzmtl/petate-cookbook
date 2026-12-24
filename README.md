@@ -152,7 +152,7 @@ npm test            # Vitest: unit, integration and scripts
 npm run test:e2e    # Playwright against the built Worker
 ```
 
-The first e2e run needs the browser: `npx playwright install webkit`. The e2e suite builds the site and serves it with made-up secrets, never the ones in `.dev.vars`, and with its own local D1 in `.wrangler/e2e-state`, recreated and migrated at each run, so tests never write into the real data or the sandbox.
+The first e2e run needs the browsers: `npx playwright install webkit chromium`. Almost all tests run in WebKit; Chromium only checks the layout of the recipe editor. The e2e suite builds the site and serves it with made-up secrets, never the ones in `.dev.vars`, and with its own local D1 in `.wrangler/e2e-state`, recreated and migrated at each run, so tests never write into the real data or the sandbox.
 
 `tests/e2e/import.spec.ts` has a server (port 4323) and a D1 (in `.wrangler/e2e-import/`) of its own, because it reads an imported catalog. All other e2e tests share one D1 and one shopping list, so each test uses product names of its own and only looks at its own rows. `tests/e2e/liste-budget.spec.ts` fills the list with 50 entries, so it runs after the other phone tests, in its own Playwright project that depends on them: running that file alone runs them too, and it's skipped if one of them fails.
 
