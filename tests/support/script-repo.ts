@@ -23,6 +23,13 @@ export interface RunOptions {
   env?: Record<string, string>;
   /** Called with all the output so far, each time there's more. */
   onOutput?: (child: ChildProcess, output: string) => void;
+  /** The text on stdin, which then ends. Without it, there is no stdin. */
+  input?: string;
+  /**
+   * Only with `input`: stdin stays open after the text, until the script ends,
+   * as when a person doesn't answer a question.
+   */
+  keepInputOpen?: true;
 }
 
 export type ScriptRepo = ReturnType<typeof makeScriptRepo>;
@@ -138,15 +145,25 @@ ${body}
         const child = spawn(process.execPath, args, {
           cwd: dir,
           env: env(options.env),
-          stdio: ["ignore", "pipe", "pipe"],
+          stdio: [
+            options.input === undefined ? "ignore" : "pipe",
+            "pipe",
+            "pipe",
+          ],
         });
+        child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
+          // The script can end before it reads all the text.
+          if (error.code !== "EPIPE") failed(error);
+        });
+        if (options.keepInputOpen) child.stdin?.write(options.input ?? "");
+        else child.stdin?.end(options.input);
         let output = "";
         const collect = (chunk: Buffer) => {
           output += chunk.toString();
           options.onOutput?.(child, output);
         };
-        child.stdout.on("data", collect);
-        child.stderr.on("data", collect);
+        child.stdout!.on("data", collect);
+        child.stderr!.on("data", collect);
         child.on("error", failed);
         child.on("close", (status) => done({ status, output }));
       },
