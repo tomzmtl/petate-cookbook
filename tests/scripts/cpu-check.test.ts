@@ -121,7 +121,14 @@ function reportRow(output: string, name: string) {
 
 const lastLine = (output: string) => output.trimEnd().split("\n").at(-1);
 
-interface CheckOptions extends Omit<RunOptions, "env"> {
+// Makes the output of the command look like a terminal.
+const TERMINAL = "data:text/javascript,process.stdout.isTTY=true";
+
+interface RunCommandOptions extends Omit<RunOptions, "env"> {
+  terminal?: true;
+}
+
+interface CheckOptions extends RunCommandOptions {
   waits?: Partial<typeof WAITS>;
 }
 
@@ -133,10 +140,12 @@ async function setUp(options?: CloudflareOptions) {
   clouds.push(cloud);
 
   /** Runs the command with exactly these arguments. */
-  async function run(args: string[], options: Omit<RunOptions, "env"> = {}) {
+  async function run(args: string[], options: RunCommandOptions = {}) {
+    const { terminal, ...rest } = options;
+    const imports = [ONLY_LOCAL, ...(terminal ? [TERMINAL] : [])];
     const result = await repo.run("cpu-check.mjs", args, {
-      ...options,
-      env: { NODE_OPTIONS: `--import=${ONLY_LOCAL}` },
+      ...rest,
+      env: { NODE_OPTIONS: imports.map((i) => `--import=${i}`).join(" ") },
     });
     // In no output of any test.
     expect(result.output).not.toContain(PASSPHRASE);
@@ -772,6 +781,46 @@ describe("the pause between the requests", OPTIONS, () => {
 
     expect(setup.signIns()).toHaveLength(3);
     expect(shortestGap(cloud)).toBeGreaterThan(900);
+  });
+});
+
+describe("the progress in a terminal", OPTIONS, () => {
+  /** What stays on the screen: the last text of each line. */
+  const screen = (output: string) =>
+    output.split("\n").map((line) => line.split("\r\x1b[K").at(-1));
+
+  it("counts the requests and the steps", async () => {
+    const { check, production } = await setUp();
+    production();
+
+    const { status, output } = await check([], { terminal: true });
+
+    expect(status, output).toBe(0);
+    expect(output).toContain("Measuring /liste… 7 of 20 (step 5 of 9)");
+    expect(screen(output).filter((l) => l?.startsWith("Measuring"))).toEqual([
+      "Measuring Sign-in… 10 of 10 (step 1 of 9)",
+      ...PAGES.map(
+        ([, name], i) => `Measuring ${name}… 20 of 20 (step ${i + 2} of 9)`,
+      ),
+    ]);
+    expect(lastLine(output)).toBe("9 lines: all OK.");
+  });
+
+  it("leaves other messages on lines of their own", async () => {
+    const { check, signIns } = await setUp();
+
+    const { output } = await check([], {
+      terminal: true,
+      input: `poivre sel\n${PASSPHRASE}\n`,
+      waits: { pause: 100 },
+      onOutput: (child, soFar) => {
+        if (soFar.includes("Sign-in… 3 of 10")) child.kill("SIGINT");
+      },
+    });
+
+    expect(signIns().length).toBeGreaterThan(1);
+    expect(screen(output)).toContain("Wrong passphrase.");
+    expect(screen(output)).toContain(STOPPED);
   });
 });
 

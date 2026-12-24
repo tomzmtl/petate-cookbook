@@ -19,6 +19,7 @@ import {
 import { parseArgs } from "node:util";
 import { exitCode, formatReport, judgeLine, LINES } from "./lib/cpu-rules.mjs";
 import { openHiddenInput } from "./lib/hidden-input.mjs";
+import { createProgress } from "./lib/progress.mjs";
 import { createObjectReader, readFigure } from "./lib/tail-events.mjs";
 import { activeVersions, openTail, query } from "./lib/wrangler.mjs";
 
@@ -90,6 +91,7 @@ process.on("SIGHUP", () => interrupt(129));
 process.stdout.on("error", () => {});
 process.stderr.on("error", () => {});
 
+const progress = createProgress(process.stdout);
 let tailLeftOpen = false;
 process.exit(await main());
 
@@ -272,6 +274,7 @@ async function measure({ site, waits, input, passphrase }) {
     // read or sent, and the report shows what is complete.
     if (!tail.hasEnded()) {
       const { cookie } = signIns;
+      progress.end(); // a failed read of the database prints a message
       const pages = await findPages(cookie !== null);
       for (const line of LINES.filter(({ id }) => pages.has(id))) {
         if (tail.hasEnded()) break;
@@ -292,6 +295,8 @@ async function measure({ site, waits, input, passphrase }) {
       }
     }
 
+    progress.end();
+
     const items = [...lines.values()].flatMap(({ sent }) =>
       sent.map(({ item }) => item),
     );
@@ -301,6 +306,7 @@ async function measure({ site, waits, input, passphrase }) {
     );
     if (tail.hasEnded()) tailEnd = await tail.ended;
   } finally {
+    progress.end(); // also after an error or a stop
     tailLeftOpen = !(await tail.stop(waits.stop));
   }
   stop.signal.throwIfAborted();
@@ -539,6 +545,7 @@ async function signIn({ tail, send, waits, input, passphrase }) {
 
   // Also counts the wrong tries: no two requests may have the same item.
   for (let number = 1; sent.length < count && !tail.hasEnded(); number++) {
+    progress.count(sent.length + 1, count);
     await pause(tail, waits);
     if (tail.hasEnded()) break;
     const item = itemName("sign-in", number);
@@ -559,6 +566,7 @@ async function signIn({ tail, send, waits, input, passphrase }) {
           "The passphrase was wrong three times. The CPU was not checked.",
         );
       }
+      progress.end();
       console.log("Wrong passphrase.");
       if (tail.hasEnded()) break; // no question for nothing
       passphrase = await askPassphrase(input);
@@ -672,6 +680,7 @@ async function readPage({ line, path, cookie, tail, send, waits }) {
   /** @type {Requests["sent"]} */
   const sent = [];
   for (let number = 1; number <= line.count && !tail.hasEnded(); number++) {
+    progress.count(number, line.count);
     await pause(tail, waits);
     if (tail.hasEnded()) break;
     const item = itemName(line.id, number);
@@ -690,10 +699,14 @@ async function readPage({ line, path, cookie, tail, send, waits }) {
  * The run has about 170 requests, one each second: without a text, it looks
  * blocked.
  *
- * @param {{ name: string }} line
+ * @param {import("./lib/cpu-rules.mjs").Line} line
  */
-function sayStart({ name }) {
-  console.log(`Measuring ${name}…`);
+function sayStart(line) {
+  // The sign-in comes first, and the pages follow in the order of the report.
+  // A page that production doesn't have is a step that is passed over.
+  const pages = LINES.filter(({ id }) => id !== "sign-in");
+  const step = line.id === "sign-in" ? 1 : pages.indexOf(line) + 2;
+  progress.start(`Measuring ${line.name}…`, `step ${step} of ${LINES.length}`);
 }
 
 /**
